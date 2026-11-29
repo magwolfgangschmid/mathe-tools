@@ -5,16 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bruchrechnen: Kürzen, Erweitern, Multiplizieren, Dividieren</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
 
 <!-- Zentrales Design und Komponenten (GitHub Pages, Unterordner) -->
-<link rel="stylesheet" href="../../shared/style.css?v=2026-11-20">
-<script src="../../shared/components.js?v=2026-11-20"></script>
-<style>
-/* App-spezifisch (alles Übrige liegt in shared/style.css) */
-.score-actions{margin-top:.4rem}
-</style>
+<link rel="stylesheet" href="../../shared/style.css">
+<script src="../../shared/components.js"></script>
 </head>
 <body>
 
@@ -22,7 +17,7 @@
 
 <main class="app">
 
-  <app-mode-toolbar id="tb" show-tabs="false" show-mode="true" show-slider="true" mode="manual" threshold="5" label-adaptive="Auto" collapsible-auto></app-mode-toolbar>
+  <app-mode-toolbar id="tb" show-tabs="false" show-mode="true" show-slider="true" mode="manual" threshold="5"></app-mode-toolbar>
 
   <section class="card pad stack" aria-label="Einstellungen">
     <div>
@@ -36,8 +31,8 @@
     </div>
     <div>
       <h2>Zusatz-Schalter</h2>
-      <div id="tg" class="row switch-grid"></div>
-      <p class="mute xs note">Negative Zahlen, gemischte Zahlen und unechte Brüche wirken in allen Stufen.</p>
+      <div id="tg" class="row"></div>
+      <p class="mute xs note">Gemischte Zahlen wirken ab Stufe 2, negative Vorzeichen in allen Stufen.</p>
     </div>
     <div id="manualBox"><h2>Stufe</h2><div id="lvls" class="grid-2"></div></div>
   </section>
@@ -52,7 +47,6 @@
     <div class="card stat"><div class="mute xs">Serie (Bestwert)</div><div class="stat-value"><span id="sStreak">0</span> <span id="sBest" class="mute small">(0)</span></div></div>
     <div class="card stat"><div class="mute xs">Fehlerfrei</div><div id="sRate" class="stat-value">0/0</div></div>
   </section>
-  <div class="score-actions"><button id="mentalBtn" type="button" class="btn btn-ghost small" aria-pressed="false">Kopfrechnen</button><button id="resetScore" type="button" class="btn btn-ghost small">Punkte zurücksetzen</button></div>
 
   <section class="card pad pad-lg stack" aria-label="Aufgabe">
     <div id="qMeta" class="mute small"></div>
@@ -90,8 +84,8 @@ const CATS = [
 ];
 // Auto-Modus: schrittweise Freischaltung
 const AUTO = [[2, 3], [4, 5, 10], [6, 7, 8, 9, 12], [14, 15, 16, 18, 20], [11, 13, 19, 21, 25]];
-const LV = ["Kürzen & Erweitern", "Multiplikation I", "Multiplikation II", "Dividieren"];
-const S = {pool: new Set([2, 3]), fmode: "auto", stage: 0, open: new Set(), help: false, flip: false, neg: false, mix: false, imp: false, extMode: "auto", mental: false, mode: "manual", level: 1, thr: tb.threshold,
+const LV = ["Kürzen & Erweitern", "Kreuzkürzen", "Ungekürzt multiplizieren", "Dividieren"];
+const S = {pool: new Set([2, 3]), fmode: "auto", stage: 0, open: new Set(), help: false, flip: false, neg: false, mix: false, mode: "manual", level: 1, thr: tb.threshold,
   score: 0, streak: 0, best: 0, right: 0, total: 0, run: 0, wrong: 0, task: null, steps: [], step: 0, errs: 0, done: false, chain: []};
 
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -108,58 +102,53 @@ const num = f => f.n ? (f.w ? `<span class="mixed"><b class="whole">${f.w}</b>${
 const fmt = (f, par) => f.s < 0 ? (par ? `(${M}${num(f)})` : `${M}${num(f)}`) : num(f);
 const fmtOps = (fs, op) => fs.map((f, i) => i ? `${op} ${fmt(f, true)}` : fmt(f)).join(" ");
 
-/* ---------- Aufgaben-Generator (ausschließlich aktive Zahlen) ---------- */
+/* ---------- Aufgaben-Generator (Rückwärts-Konstruktion) ---------- */
 const active = () => S.fmode === "auto" ? AUTO.slice(0, S.stage + 1).flat() : [...S.pool];
-// Zahl aus 1–3 aktiven Faktoren (0 = kein Treffer)
+// Zahl aus 1–3 aktiven Faktoren (0 = kein Treffer), nur für Stufe 1
 function nf(pool, lo, hi) {
   if (lo <= 1 && Math.random() < .12) return 1;
   for (let i = 0; i < 50; i++) { let v = 1; for (let j = rnd(1, 3); j > 0; j--) v *= pick(pool); if (v >= lo && v <= hi) return v; }
   return 0;
 }
-// Operand: gekürzter echter Bruch, bei unred meist mit einer aktiven Zahl erweitert
-function operand(pool, unred) {
-  const d0 = nf(pool, 2, 40), n0 = nf(pool, 1, 40);
-  if (!d0 || !n0 || gcd(n0, d0) !== 1) return null;
-  if (S.imp && !S.mix && n0 <= d0) return null;
-  if (!S.imp && n0 >= d0) return null;
-  let k = 1;
-  if (unred && Math.random() < .9) { k = pick(pool); if (d0 * k > 300) return null; }
-  return {s: 1, w: 0, n: n0 * k, d: d0 * k};
+// Ziel nach dem Kürzen: a'/b' · c'/d' – kein Zähler/Nenner teilt sich mit irgendeinem Nenner/Zähler
+// Die Zähler sind meist größer als 1, damit nach dem Kürzen echte Reste bleiben
+function target() {
+  const a = Math.random() < .88 ? rnd(2, 9) : 1, c = Math.random() < .88 ? rnd(2, 9) : 1, b = rnd(2, 12), d = rnd(2, 12);
+  if (a === 1 && c === 1) return null;
+  return gcd(a, b) > 1 || gcd(c, d) > 1 || gcd(a, d) > 1 || gcd(c, b) > 1 ? null : {a, b, c, d};
 }
-// Alle Kürzungs- und Erweiterungszahlen (ggT) stammen aus den aktiven Zahlen
+// Operand n/d (bei „gemischte Zahlen“ oft als w n/d, wenn unecht)
+const mkOp = (n, d, s) => (S.mix && n > d && n % d && Math.random() < .7) ? {s, w: Math.floor(n / d), n: n % d, d} : {s, w: 0, n, d};
+
+// Kürzungs-/Erweiterungsfaktoren (k1, k2, g1, g2) stammen ausschließlich aus den aktiven Zahlen.
+// Aufbau: a = a'·x1·g1, b = b'·x2·g1, c = c'·x2·g2, d = d'·x1·g2  (x = über Kreuz, g = innerhalb eines Bruchs)
 function build(level, pool) {
   const okG = g => g === 1 || pool.includes(g);
-  for (let t = 0; t < 1500; t++) {
+  for (let t = 0; t < 2500; t++) {
     const sg = S.neg && Math.random() < .4 ? -1 : 1;
     if (level === 1) {
       const n0 = nf(pool, 1, 40), d0 = nf(pool, 2, 40);
-      if (!n0 || !d0 || gcd(n0, d0) !== 1) continue;
-      if (S.imp && !S.mix && n0 <= d0) continue;
-      if (!S.imp && n0 >= d0 && Math.random() < .8) continue;
+      if (!n0 || !d0 || gcd(n0, d0) !== 1 || (n0 >= d0 && Math.random() < .8)) continue;
       const k = pick(pool); if (n0 * k > 300 || d0 * k > 300) continue;
-      if (S.mix && !S.imp && n0 > d0) continue;                       // gemischte Zahl braucht echten Bruchteil
-      const w = S.mix && n0 < d0 && (!S.imp || Math.random() < .5) ? rnd(1, 3) : 0;
-      const kind = S.extMode === "force" ? "ext" : S.extMode === "red" ? "red" : (Math.random() < .5 ? "red" : "ext");
-      return kind === "red"
-        ? {level, kind: "red", s: sg, w, n0, d0, n: n0 * k, d: d0 * k}
-        : {level, kind: "ext", s: sg, w, n0, d0, f: k};
+      return Math.random() < .5 ? {level, kind: "red", s: sg, n0, d0, n: n0 * k, d: d0 * k} : {level, kind: "ext", s: sg, n0, d0, f: k};
     }
-    const o = [operand(pool, level >= 3), operand(pool, level >= 3)];
-    if (!o[0] || !o[1]) continue;
-    if (S.mix) {
-      o.forEach(x => { if (x.n < x.d && Math.random() < .75) x.w = rnd(1, 3); });   // nur echte Bruchteile
-      if (!o[0].w && !o[1].w) { const c = o.filter(x => x.n < x.d); if (!c.length) continue; pick(c).w = rnd(1, 3); }
-    }
-    if (S.neg) o.forEach(x => { if (Math.random() < .4) x.s = -1; });
-    const P = imp(o[0]), Q = imp(o[1]), div = level === 4;
-    const a = P.n, b = P.d, c = div ? Q.d : Q.n, d = div ? Q.n : Q.d;        // a/b · c/d
-    if (Math.max(a, b, c, d) > 400) continue;
-    const g1 = gcd(a, b), g2 = gcd(c, d), inner = g1 > 1 || g2 > 1;
-    const a1 = a / g1, b1 = b / g1, c1 = c / g2, d1 = d / g2, x1 = gcd(a1, d1), x2 = gcd(c1, b1), cross = x1 > 1 || x2 > 1;
-    if (!(okG(g1) && okG(g2) && okG(x1) && okG(x2))) continue;
-    if (level === 2 && (inner || !cross)) continue;
-    if (level >= 3 && (!inner || (!cross && Math.random() < .7))) continue;
-    return {level, ops: o, div, a, b, c, d};
+    const T = target(); if (!T) continue;
+    let x1 = 1, x2 = 1, g1 = 1, g2 = 1;
+    const crossWanted = level === 2 || Math.random() < .7;
+    if (crossWanted) { if (Math.random() < .5) { x1 = pick(pool); x2 = pick(pool); } else if (Math.random() < .5) x1 = pick(pool); else x2 = pick(pool); }
+    if (level >= 3) { if (Math.random() < .6) g1 = pick(pool); if (Math.random() < .6) g2 = pick(pool); if (g1 === 1 && g2 === 1) { if (Math.random() < .5) g1 = pick(pool); else g2 = pick(pool); } }
+    const a = T.a * x1 * g1, b = T.b * x2 * g1, c = T.c * x2 * g2, d = T.d * x1 * g2;
+    if (Math.max(a, b, c, d) > (t < 1500 ? 150 : 400)) continue;
+    const G1 = gcd(a, b), G2 = gcd(c, d), inner = G1 > 1 || G2 > 1;
+    const X1 = gcd(a / G1, d / G2), X2 = gcd(c / G2, b / G1), cross = X1 > 1 || X2 > 1;
+    if (!(okG(G1) && okG(G2) && okG(X1) && okG(X2))) continue;           // alle Teiler aktiv
+    if (level === 2 && (inner || !cross)) continue;                      // Stufe 2: in sich gekürzt, über Kreuz kürzbar
+    if (level >= 3 && !inner) continue;                                  // Stufe 3/4: ungekürzt
+    if (t < 1500) { const cf = cancelForm({a, b, c, d}), ones = (cf.a === 1) + (cf.c === 1); if (ones === 2 || (ones === 1 && Math.random() < .75)) continue; }   // nach dem Kürzen meist beide Zähler > 1
+    const s1 = sg, s2 = S.neg && Math.random() < .4 ? -1 : 1;
+    const o = level === 4 ? [mkOp(a, b, s1), mkOp(d, c, s2)] : [mkOp(a, b, s1), mkOp(c, d, s2)];   // Division: 2. Bruch = d/c
+    if (S.mix && !o[0].w && !o[1].w && Math.random() < .8) continue;
+    return {level, ops: o, div: level === 4, a, b, c, d};
   }
   return null;
 }
@@ -197,21 +186,19 @@ function finalCheck(f, R) {
 function stepsOf(t) {
   const st = [];
   if (t.level === 1) {
-    const s = t.s, w = t.w || 0;
-    const baseNum = w * t.d0 + t.n0;
-    if (t.kind === "red") st.push({label: "Gekürzt", type: "frac", whole: S.mix, title: "Kürze den Bruch vollständig", hint: "Teile den Bruchteil (Zähler und Nenner) durch ihren größten gemeinsamen Teiler; die Ganzen bleiben erhalten.",
-      ans: () => [{s, w, n: t.n0, d: t.d0}],
+    const s = t.s;
+    if (t.kind === "red") st.push({label: "Gekürzt", type: "frac", title: "Kürze den Bruch vollständig", hint: "Teile Zähler und Nenner durch ihren größten gemeinsamen Teiler.",
+      ans: () => [{s, w: 0, n: t.n0, d: t.d0}],
       check([f]) {
-        if (!same(V(f), {n: s * baseNum, d: t.d0})) return Math.abs(V(f).n) * t.d0 === baseNum * V(f).d ? bad("Der Betrag stimmt, aber das Vorzeichen nicht.") : bad("Der Wert stimmt nicht mehr. Beim Kürzen teilst du Zähler und Nenner durch dieselbe Zahl.");
-        if (f.w && f.n >= f.d) return hint("Der Wert stimmt, aber der Bruchteil einer gemischten Zahl muss kleiner als 1 sein.");
+        if (!same(V(f), {n: s * t.n0, d: t.d0})) return f.n * t.d0 === t.n0 * f.d ? bad("Der Betrag stimmt, aber das Vorzeichen nicht.") : bad("Der Wert stimmt nicht mehr. Beim Kürzen teilst du Zähler und Nenner durch dieselbe Zahl.");
         const g = gcd(f.n, f.d);
         return g > 1 ? hint(`Mathematisch richtig, aber noch nicht vollständig gekürzt! Zähler und Nenner haben noch den gemeinsamen Teiler ${g}.`) : ok();
       }});
-    else st.push({label: `Erweitert mit ${t.f}`, type: "frac", whole: S.mix, title: `Erweitere den Bruch mit ${t.f}`, hint: `Multipliziere Zähler und Nenner jeweils mit ${t.f}; die Ganzen bleiben erhalten.`,
-      ans: () => [{s, w, n: t.n0 * t.f, d: t.d0 * t.f}],
+    else st.push({label: `Erweitert mit ${t.f}`, type: "frac", title: `Erweitere den Bruch mit ${t.f}`, hint: `Multipliziere Zähler und Nenner jeweils mit ${t.f}.`,
+      ans: () => [{s, w: 0, n: t.n0 * t.f, d: t.d0 * t.f}],
       check([f]) {
-        if (!same(V(f), {n: s * baseNum, d: t.d0})) return Math.abs(V(f).n) * t.d0 === baseNum * V(f).d ? bad("Der Betrag stimmt, aber das Vorzeichen nicht.") : bad(`Beim Erweitern multiplizierst du Zähler und Nenner mit demselben Faktor, hier ${t.f}.`);
-        if (f.w !== w || f.n !== t.n0 * t.f || f.d !== t.d0 * t.f) return hint(`Der Wert stimmt, aber du solltest mit ${t.f} erweitern: ${t.n0}·${t.f} im Zähler und ${t.d0}·${t.f} im Nenner.`);
+        if (!same(V(f), {n: s * t.n0, d: t.d0})) return f.n * t.d0 === t.n0 * f.d ? bad("Der Betrag stimmt, aber das Vorzeichen nicht.") : bad(`Beim Erweitern multiplizierst du Zähler und Nenner mit demselben Faktor, hier ${t.f}.`);
+        if (f.n !== t.n0 * t.f || f.d !== t.d0 * t.f) return hint(`Der Wert stimmt, aber du solltest mit ${t.f} erweitern: ${t.n0}·${t.f} im Zähler und ${t.d0}·${t.f} im Nenner.`);
         return ok();
       }});
     return st;
@@ -272,47 +259,33 @@ function show(kind, html) { $("fb").innerHTML = `<div class="feedback feedback--
 function renderChain() {
   $("chain").innerHTML = S.chain.map(r => `<div class="chain-row"><b aria-hidden="true">✔</b><span>${r.label}:</span><span class="chain-expr">${r.expr}</span></div>`).join("");
 }
-function renderStep(skipFocus) {
-  $("stepBox").hidden = false;
-  if (S.mental) {
-    const t = S.task;
-    $("stepTitle").textContent = "Kopfrechnen – Endergebnis eintragen";
-    $("stepHint").textContent = "Berechne das vollständig gekürzte Endergebnis direkt im Kopf" + (S.mix && t.level > 1 ? " (als Bruch oder gemischte Zahl)." : ".");
-    $("stepIn").innerHTML = `<div class="answer">${finHTML(S.mix)}</div>`;
-    $("noCancel").hidden = true;
-    $("fb").innerHTML = "";
-    const i = $("stepIn").querySelector("input"); if (i && !skipFocus) i.focus({preventScroll: true});
-    return;
-  }
+function renderStep() {
   const st = S.steps[S.step];
   $("stepTitle").textContent = `Schritt ${S.step + 1} von ${S.steps.length}: ${st.title}`;
   $("stepHint").textContent = st.hint || "";
   $("stepIn").innerHTML = `<div class="answer">${st.type === "frac" ? finHTML(st.whole) : finHTML(false) + `<span class="op">${st.op}</span>` + finHTML(false)}</div>`;
   $("noCancel").hidden = !st.cancel;
   $("fb").innerHTML = "";
-  const i = $("stepIn").querySelector("input"); if (i && !skipFocus) i.focus({preventScroll: true});
+  const i = $("stepIn").querySelector("input"); if (i) i.focus({preventScroll: true});
 }
-function newTask(noFocus) {
-  const skipFocus = noFocus === true;
+function newTask() {
   const pool = active();
   let t = null;
   for (let lv = S.level; lv >= 1 && !t; lv--) t = build(lv, pool);
   if (!t) { const k = pick(pool), d0 = pick(pool); t = {level: 1, kind: "red", s: 1, n0: 1, d0, n: k, d: d0 * k}; }
   const relax = t.level !== S.level;
-  S.task = t; S.steps = stepsOf(t); S.step = 0; S.errs = 0; S.done = false; S.chain = []; S.mentalUsed = S.mental;
-  const l1ModeName = S.extMode === "red" ? "Kürzen" : S.extMode === "force" ? "Erweitern" : "Kürzen & Erweitern";
-  const lvTitle = t.level === 1 ? l1ModeName : LV[t.level - 1];
-  $("qMeta").textContent = `Stufe ${t.level}: ${lvTitle}` + (relax ? ` · mit den aktiven Zahlen ist Stufe ${S.level} nicht möglich, bitte weitere Zahlen aktivieren` : "");
+  S.task = t; S.steps = stepsOf(t); S.step = 0; S.errs = 0; S.done = false; S.chain = [];
+  $("qMeta").textContent = `Stufe ${t.level}: ${LV[t.level - 1]}` + (relax ? ` · mit den aktiven Zahlen ist Stufe ${S.level} nicht möglich, bitte weitere Zahlen aktivieren` : "");
   if (t.level === 1) {
     $("prompt").textContent = t.kind === "red" ? "Kürze den Bruch vollständig:" : `Erweitere den Bruch mit ${t.f}:`;
-    $("expr").innerHTML = fmt({s: t.s, w: t.w || 0, n: t.kind === "red" ? t.n : t.n0, d: t.kind === "red" ? t.d : t.d0}) + " = ?";
+    $("expr").innerHTML = fmt({s: t.s, w: 0, n: t.kind === "red" ? t.n : t.n0, d: t.kind === "red" ? t.d : t.d0}) + " = ?";
   } else {
     $("prompt").textContent = t.level === 2 ? "Multipliziere. Kürze zuerst über Kreuz, dann rechne aus:"
       : t.level === 3 ? "Multipliziere. Kürze zuerst alles (innerhalb der Brüche und über Kreuz), dann rechne aus:"
       : "Dividiere. Bilde den Kehrwert, kürze vollständig und rechne aus:";
     $("expr").innerHTML = fmtOps(t.ops, t.div ? ":" : "·") + " = ?";
   }
-  renderChain(); renderStep(skipFocus);
+  renderChain(); renderStep();
   $("stepBox").hidden = false; $("next").hidden = true;
 }
 function advance(st, fs) {
@@ -323,18 +296,8 @@ function advance(st, fs) {
 }
 function check() {
   if (S.done) return;
-  const fs = [...$("stepIn").querySelectorAll(".fin")].map(readFin), e = fs.find(f => f.err);
+  const st = S.steps[S.step], fs = [...$("stepIn").querySelectorAll(".fin")].map(readFin), e = fs.find(f => f.err);
   if (e) return show("hint", e.err);
-  if (S.mental) {
-    const r = S.steps[S.steps.length - 1].check(fs);
-    if (r.k === "ok") {
-      S.chain.push({label: "Kopfrechnen", expr: fmt({s: fs[0].s, w: fs[0].w, n: fs[0].n, d: fs[0].d})});
-      renderChain();
-      return finish();
-    }
-    S.errs++; return show(r.k === "bad" ? "bad" : "hint", r.msg);
-  }
-  const st = S.steps[S.step];
   const r = st.check(fs);
   if (r.k === "ok") return advance(st, fs);
   S.errs++; show(r.k === "bad" ? "bad" : "hint", r.msg);
@@ -355,15 +318,13 @@ function finish() {
   S.done = true; S.total++;
   let msg = "", pts; const clean = S.errs === 0;
   if (clean) {
-    S.right++; S.streak++; S.best = Math.max(S.best, S.streak); pts = 10 + (S.level - 1) * 5 + Math.min(S.streak - 1, 5) * 2;
-    if (S.mentalUsed) { const mb = S.steps.length > 1 ? 4 : 2; pts += mb; msg += `+${mb} Extrapunkte (Kopfrechnen)! `; }
-    S.run++; S.wrong = 0;
+    S.right++; S.streak++; S.best = Math.max(S.best, S.streak); pts = 10 + (S.level - 1) * 5 + Math.min(S.streak - 1, 5) * 2; S.run++; S.wrong = 0;
     if (S.run >= S.thr) {
       S.run = 0;
       const cf = S.fmode === "auto" && S.stage < AUTO.length - 1, cl = S.mode === "adaptive" && S.level < 4;
-      if (cf && (!cl || !S.flip)) { S.stage++; S.flip = true; msg += `Neue Faktoren freigeschaltet: ${AUTO[S.stage].join(", ")}.`; }
-      else if (cl) { S.level++; S.flip = false; msg += `Aufstieg: weiter mit Stufe ${S.level}.`; }
-      else if (S.mode === "adaptive" || S.fmode === "auto") msg += "Höchste Stufe und alle Faktoren erreicht – stark!";
+      if (cf && (!cl || !S.flip)) { S.stage++; S.flip = true; msg = `Neue Faktoren freigeschaltet: ${AUTO[S.stage].join(", ")}.`; }
+      else if (cl) { S.level++; S.flip = false; msg = `Aufstieg: weiter mit Stufe ${S.level}.`; }
+      else if (S.mode === "adaptive" || S.fmode === "auto") msg = "Höchste Stufe und alle Faktoren erreicht – stark!";
     }
   } else {
     S.streak = 0; S.run = 0; S.wrong++; pts = 3;
@@ -380,13 +341,12 @@ function finish() {
 }
 function stats() {
   $("sScore").textContent = S.score; $("sStreak").textContent = S.streak; $("sBest").textContent = `(${S.best})`; $("sRate").textContent = `${S.right}/${S.total}`;
-  const auto = S.mode === "adaptive";
-  tb.setProgress(auto ? S.run : 0, auto ? (`Fehlerfrei in Folge: ${S.run} von ${S.thr}.` + (S.fmode === "auto" && S.stage < AUTO.length - 1 ? ` Danach kommen neue Faktoren dazu (${AUTO[S.stage + 1].join(", ")}).` : "") + " Zwei Aufgaben mit Fehlern in Folge: ein Schritt zurück.") : "");
+  tb.setProgress(S.run, `Fehlerfrei in Folge: ${S.run} von ${S.thr}.` + (S.fmode === "auto" && S.stage < AUTO.length - 1 ? ` Danach kommen neue Faktoren dazu (${AUTO[S.stage + 1].join(", ")}).` : "") + " Zwei Aufgaben mit Fehlern in Folge: ein Schritt zurück.");
 }
 
 /* ---------- Einstellungen ---------- */
 function press(el, on) { el.setAttribute("aria-pressed", on); el.classList.toggle("is-active", on); }
-function renderCfg() {
+function cfg() {
   document.querySelectorAll("[data-fm]").forEach(b => press(b, b.dataset.fm === S.fmode));
   $("autoStatus").hidden = S.fmode !== "auto";
   $("autoStatus").textContent = `Auto-Faktoren aktiv: ${active().join(", ")}`;
@@ -396,21 +356,12 @@ function renderCfg() {
     return `<div class="cat"><button type="button" class="chip chip--left chip--cat${c.pro ? " chip--pro" : ""}" data-c="${c.id}" aria-expanded="${open}">${c.name} · ${n} von ${c.nums.length} aktiv ${open ? "▴" : "▾"}</button>` +
       (open ? `<div class="row cat-nums">${c.nums.map(x => `<button type="button" class="chip${c.pro ? " chip--pro" : ""}${S.pool.has(x) ? " is-active" : ""}" aria-pressed="${S.pool.has(x)}" data-f="${x}">${x}</button>`).join("")}</div>` : "") + `</div>`;
   }).join("");
-  $("tg").innerHTML = [
-    ["neg", "Negative Zahlen"],
-    ["mix", "Gemischte Zahlen"],
-    ["imp", "Unechte Brüche"],
-    ["help", "Hilfe"]
-  ].map(([k, l]) => `<button type="button" class="chip${S[k] ? " is-active" : ""}" aria-pressed="${S[k]}" data-t="${k}">${l}</button>`).join("");
-  MathPortal.ui.fade($("tg"));
-  const l1BtnLabel = S.extMode === "red" ? "Kürzen" : S.extMode === "force" ? "Erweitern" : "Kürzen & Erweitern";
-  $("lvls").innerHTML = LV.map((l, i) => `<button type="button" class="chip chip--left${S.level === i + 1 ? " is-active" : ""}" data-l="${i + 1}">Stufe ${i + 1}: ${i === 0 ? l1BtnLabel : l}</button>`).join("");
+  $("tg").innerHTML = [["neg", "Negative Vorzeichen"], ["mix", "Gemischte Zahlen"], ["help", "Hilfe"]].map(([k, l]) => `<button type="button" class="chip${S[k] ? " is-active" : ""}" aria-pressed="${S[k]}" data-t="${k}">${l}</button>`).join("");
+  $("lvls").innerHTML = LV.map((l, i) => `<button type="button" class="chip chip--left${S.level === i + 1 ? " is-active" : ""}" data-l="${i + 1}">Stufe ${i + 1}: ${l}</button>`).join("");
   $("manualBox").hidden = S.mode !== "manual";
   $("help").hidden = !S.help;
-  const mb = $("mentalBtn"); if (mb) { mb.classList.toggle("is-active", S.mental); mb.setAttribute("aria-pressed", S.mental); }
   stats();
 }
-function cfg() { MathPortal.ui.keepFocus(renderCfg); }
 $("helpList").innerHTML = [
   `<b>Kürzen:</b> Teile Zähler und Nenner durch dieselbe Zahl, bis es nicht mehr geht. Beispiel: ${frac(6, 8)} = ${frac(3, 4)} (geteilt durch 2).`,
   `<b>Erweitern:</b> Multipliziere Zähler und Nenner mit derselben Zahl. Beispiel: ${frac(2, 3)} mit 4 erweitert ergibt ${frac(8, 12)}.`,
@@ -419,12 +370,7 @@ $("helpList").innerHTML = [
   `<b>Gemischte Zahlen:</b> Erst in einen unechten Bruch umwandeln: Ganze · Nenner + Zähler, der Nenner bleibt.`,
   `<b>Vorzeichen:</b> Minus mal Plus ergibt Minus, Minus mal Minus ergibt Plus. Beim Dividieren bleibt das Vorzeichen beim Kehrwert erhalten.`
 ].map(x => `<li>${x}</li>`).join("");
-function setMode(m) {
-  MathPortal.ui.keepScroll(() => {
-    S.mode = m;
-    S.run = 0; S.wrong = 0; if (m === "adaptive") S.level = 1; cfg(); newTask(true);
-  });
-}
+function setMode(m) { S.mode = m; S.run = 0; S.wrong = 0; if (m === "adaptive") S.level = 1; cfg(); newTask(); }
 
 $("fmodes").addEventListener("click", e => { const b = e.target.closest("[data-fm]"); if (!b || b.dataset.fm === S.fmode) return;
   if (b.dataset.fm === "manual") S.pool = new Set(AUTO.slice(0, S.stage + 1).flat());
@@ -436,56 +382,16 @@ $("catBox").addEventListener("click", e => {
   const n = +f.dataset.f;
   if (S.pool.has(n)) { if (S.pool.size === 1) { show("hint", "Mindestens eine Zahl muss aktiv bleiben."); return; } S.pool.delete(n); } else S.pool.add(n);
   cfg(); if (!S.done) newTask(); });
-$("tg").addEventListener("click", e => {
-  const b = e.target.closest("[data-t]"); if (!b) return;
-  const k = b.dataset.t;
-  S[k] = !S[k]; cfg(); if (k !== "help" && !S.done) newTask();
-});
-const NEXT_EXT = {auto: "red", red: "force", force: "auto"};
-$("lvls").addEventListener("click", e => {
-  const b = e.target.closest("[data-l]");
-  if (!b) return;
-  const lv = +b.dataset.l;
-  if (lv === 1 && S.level === 1) {
-    S.extMode = NEXT_EXT[S.extMode] || "auto";
-  } else {
-    S.level = lv;
-  }
-  cfg();
-  newTask();
-});
+$("tg").addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (!b) return; const k = b.dataset.t; S[k] = !S[k]; cfg(); if (k !== "help" && !S.done) newTask(); });
+$("lvls").addEventListener("click", e => { const b = e.target.closest("[data-l]"); if (b) { S.level = +b.dataset.l; cfg(); newTask(); } });
 tb.addEventListener("modechange", e => setMode(e.detail.mode));
 tb.addEventListener("thresholdchange", e => { S.thr = e.detail.value; S.run = Math.min(S.run, S.thr - 1); stats(); });
 $("stepIn").addEventListener("click", e => { const b = e.target.closest(".fin-sign"); if (b) { const m = b.dataset.s === "+"; b.dataset.s = m ? "-" : "+"; b.textContent = m ? M : "+"; } });
-$("stepIn").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.tagName === "INPUT" && !e.repeat) { e.preventDefault(); check(); } });
-function toggleMental() {
-  S.mental = !S.mental;
-  const mb = $("mentalBtn"); mb.classList.toggle("is-active", S.mental); mb.setAttribute("aria-pressed", S.mental);
-  if (!S.done && S.task) {
-    if (S.mental) {
-      const untouched = S.chain.length === 0 && S.errs === 0;
-      S.mentalUsed = untouched;
-      renderStep();
-      if (!untouched) show("hint", "Kopfrechnen aktiviert (für diese bereits begonnene Aufgabe ohne Extrapunkte).");
-    } else {
-      S.mentalUsed = false;
-      S.step = 0; S.errs = 0; S.chain = [];
-      renderChain(); renderStep();
-      show("hint", "Kopfrechnen beendet – zurück zur Schritt-für-Schritt-Ansicht.");
-    }
-  }
-}
-function resetScore() {
-  S.score = 0; S.streak = 0; S.best = 0; S.right = 0; S.total = 0; S.run = 0; S.wrong = 0;
-  stats();
-}
-$("mentalBtn").onclick = toggleMental;
-$("resetScore").onclick = resetScore;
+$("stepIn").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); check(); } });
 $("chk").onclick = check; $("noCancel").onclick = noCancel; $("show").onclick = solution; $("next").onclick = newTask;
-document.addEventListener("keydown", e => { if (e.key === "Enter" && !e.repeat && S.done && !$("next").hidden && !MathPortal.ui.isControl(e.target)) newTask(); });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && S.done && !$("next").hidden && document.activeElement !== $("next")) newTask(); });
 
 S.thr = tb.threshold;
-MathPortal.ui.watchFade($("tg"));
 cfg(); newTask();
 </script>
 </body>
