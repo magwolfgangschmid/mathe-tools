@@ -7,15 +7,10 @@
    Einbinden (im <head>, ohne defer, damit der Dark-Mode vor dem
    ersten Zeichnen gesetzt wird):
    <link rel="stylesheet" href="../../shared/style.css">
-   <script src="../../shared/components.js"></script>
+   <script src="../../shared/components.js">   (Tag-Ende wie üblich)
 
    Die Komponenten nutzen kein Shadow DOM, damit shared/style.css
    (Farbvariablen, .chip, .card …) direkt greift.
-
-   Cache (GitHub Pages): Versionsnummer anhängen und bei Änderungen erhöhen:
-   <script src="../../shared/components.js?v=2026-11-20"></script>
-
-   Hilfsfunktionen für die Apps: window.MathPortal.ui (siehe unten am Dateiende).
    ========================================================= */
 (function () {
   'use strict';
@@ -24,31 +19,17 @@
   const KEY = 'theme';                       // gleicher Schlüssel wie in den bisherigen Apps
   const root = document.documentElement;
 
-  const THEMES = ['light', 'dark', 'sunset'];
-  function normalizeTheme(t) { return THEMES.includes(t) ? t : 'light'; }
   function stored() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
-  function currentTheme() {
-    if (root.classList.contains('sunset')) return 'sunset';
-    if (root.classList.contains('dark')) return 'dark';
-    return 'light';
-  }
-  function nextTheme(t) {
-    const idx = THEMES.indexOf(normalizeTheme(t));
-    return THEMES[(idx + 1) % THEMES.length];
-  }
+  function currentTheme() { return root.classList.contains('dark') ? 'dark' : 'light'; }
 
   function apply(theme) {
-    const t = normalizeTheme(theme);
-    root.classList.toggle('dark', t === 'dark');
-    root.classList.toggle('sunset', t === 'sunset');
-    root.dataset.theme = t;
-    root.style.colorScheme = t === 'light' ? 'light' : 'dark';
-    document.dispatchEvent(new CustomEvent('themechange', { detail: { theme: t } }));
+    root.classList.toggle('dark', theme === 'dark');
+    root.style.colorScheme = theme;
+    document.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
   }
   function setTheme(theme) {
-    const t = normalizeTheme(theme);
-    try { localStorage.setItem(KEY, t); } catch (e) {}
-    apply(t);
+    try { localStorage.setItem(KEY, theme); } catch (e) {}
+    apply(theme);
   }
 
   // Beim Laden: gespeicherte Wahl, sonst Systemeinstellung
@@ -68,8 +49,7 @@
   const ICON = {
     back: '<path d="M15 6l-6 6 6 6"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-    moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
-    sunset: '<path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 9v2"/><path d="m4.2 10.2 1.4 1.4"/><path d="M18.4 11.6l1.4-1.4"/><path d="M2 18h20"/><path d="M7 22h10"/>'
+    moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'
   };
   function refs(el) {
     const r = {};
@@ -109,7 +89,7 @@
         this._r.back.addEventListener('click', (e) => {
           if (this.getAttribute('back-url') === 'history') { e.preventDefault(); history.back(); }
         });
-        this._r.theme.addEventListener('click', () => setTheme(nextTheme(currentTheme())));
+        this._r.theme.addEventListener('click', () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
         this._ready = true;
       }
       this._onTheme = () => this._renderTheme();
@@ -142,18 +122,10 @@
     }
 
     _renderTheme() {
-      const t = currentTheme();
+      const dark = currentTheme() === 'dark';
       const b = this._r.theme;
-      if (t === 'light') {
-        b.innerHTML = svg(ICON.moon);
-        b.setAttribute('aria-label', 'Zum dunklen Design wechseln (aktuell: Tag)');
-      } else if (t === 'dark') {
-        b.innerHTML = svg(ICON.sunset);
-        b.setAttribute('aria-label', 'Zum Sunset-Design wechseln (aktuell: Nacht)');
-      } else {
-        b.innerHTML = svg(ICON.sun);
-        b.setAttribute('aria-label', 'Zum hellen Design wechseln (aktuell: Sunset)');
-      }
+      b.innerHTML = svg(dark ? ICON.sun : ICON.moon);            // Sonne = zu Hell wechseln
+      b.setAttribute('aria-label', dark ? 'Zum hellen Design wechseln' : 'Zum dunklen Design wechseln');
     }
   }
 
@@ -163,23 +135,19 @@
        show-tabs      Tab-Umschalter Üben / Regeln        (Standard: false)
        show-mode      Manuell/Adaptiv-Umschalter          (Standard: true)
        show-slider    Schwellenregler, nur im Modus adaptiv sichtbar (Standard: true)
-       collapsible-auto  Regler/Fortschritt im Modus adaptiv eingeklappt; ein Klick auf den
-                      bereits aktiven Adaptiv-/Auto-Knopf klappt sie auf und zu (Standard: false)
+       slider-always  Regler auch im Modus manuell zeigen (Standard: false)
        tab            "practice" (Standard) oder "rules"
        mode           "manual" (Standard) oder "adaptive"
-       threshold      richtige Aufgaben in Folge bis zum Aufstieg (Standard: 7, wenn nicht gesetzt)
-       min, max       Bereich des Reglers (Standard: 3 bis 10)
+       threshold      richtige Aufgaben in Folge bis zum Aufstieg (Standard: 5)
+       min, max       Bereich des Reglers (Standard: 3 bis 7)
        label-practice, label-rules, label-manual, label-adaptive   eigene Beschriftungen
-       slider-text    Text über dem Regler, {n} = Schwellenwert
-                      (Standard: "Aufstieg nach {n} richtigen Aufgaben in Folge")
 
      Ereignisse (bubbeln, nur bei Bedienung durch die Person):
        tabchange        detail: { tab }
        modechange       detail: { mode }
        thresholdchange  detail: { value }
-       panelchange      detail: { open }   (nur bei collapsible-auto)
 
-     Eigenschaften: .tab  .mode  .threshold  .panelOpen  (lesen und setzen)
+     Eigenschaften: .tab  .mode  .threshold  (lesen und setzen)
      Methode:       .setProgress(run, infoText)  füllt den Fortschrittsbalken
                     (run richtige Aufgaben in Folge, bezogen auf .threshold)
      ========================================================= */
@@ -187,8 +155,8 @@
 
   class AppModeToolbar extends HTMLElement {
     static get observedAttributes() {
-      return ['show-tabs', 'show-mode', 'show-slider', 'tab', 'mode', 'threshold', 'min', 'max',
-              'label-practice', 'label-rules', 'label-manual', 'label-adaptive', 'slider-text', 'collapsible-auto'];
+      return ['show-tabs', 'show-mode', 'show-slider', 'slider-always', 'tab', 'mode', 'threshold', 'min', 'max',
+              'label-practice', 'label-rules', 'label-manual', 'label-adaptive'];
     }
 
     get tab() { return this.getAttribute('tab') === 'rules' ? 'rules' : 'practice'; }
@@ -196,15 +164,12 @@
     get mode() { return this.getAttribute('mode') === 'adaptive' ? 'adaptive' : 'manual'; }
     set mode(v) { this.setAttribute('mode', v); }
     get min() { const v = parseInt(this.getAttribute('min'), 10); return isNaN(v) ? 3 : v; }
-    get max() { const v = parseInt(this.getAttribute('max'), 10); return isNaN(v) ? 10 : v; }
+    get max() { const v = parseInt(this.getAttribute('max'), 10); return isNaN(v) ? 7 : v; }
     get threshold() {
       const v = parseInt(this.getAttribute('threshold'), 10);
-      return Math.min(this.max, Math.max(this.min, isNaN(v) ? 7 : v));
+      return Math.min(this.max, Math.max(this.min, isNaN(v) ? 5 : v));
     }
     set threshold(v) { this.setAttribute('threshold', v); }
-    // Aufgeklappter Zustand des Regler-Panels (nur mit collapsible-auto relevant)
-    get panelOpen() { return !!this._open; }
-    set panelOpen(v) { this._open = !!v; if (this._ready) this._render(); }
 
     connectedCallback() {
       if (!this._ready) {
@@ -220,7 +185,7 @@
               '<button type="button" class="chip chip--grow" data-mode="adaptive" data-ref="mAdaptive"></button>' +
             '</div></div>' +
             '<div class="stack-sm" data-ref="sliderBox">' +
-              '<label class="lbl" for="' + id + '"><span data-ref="lpre"></span><span data-ref="val"></span><span data-ref="lpost"></span></label>' +
+              '<label class="lbl" for="' + id + '">Aufstieg nach <span data-ref="val"></span> richtigen Aufgaben in Folge</label>' +
               '<input id="' + id + '" type="range" step="1" data-ref="range">' +
               '<div class="progress"><div data-ref="bar"></div></div>' +
               '<p class="mute small" data-ref="info"></p>' +
@@ -237,14 +202,7 @@
         });
         r.modeBox.addEventListener('click', (e) => {
           const b = e.target.closest('[data-mode]');
-          if (!b) return;
-          if (b.dataset.mode === this.mode) {            // aktiven Adaptiv-/Auto-Knopf erneut: Panel auf/zu
-            if (this.mode === 'adaptive' && flag(this, 'collapsible-auto', false)) {
-              this.panelOpen = !this.panelOpen;
-              this._emit('panelchange', { open: this.panelOpen });
-            }
-            return;
-          }
+          if (!b || b.dataset.mode === this.mode) return;
           this.mode = b.dataset.mode;
           this._emit('modechange', { mode: this.mode });
         });
@@ -257,10 +215,7 @@
       this._render();
     }
 
-    attributeChangedCallback(name) {
-      if (name === 'mode') this._open = false;           // Moduswechsel klappt das Panel ein
-      if (this._ready) this._render();
-    }
+    attributeChangedCallback() { if (this._ready) this._render(); }
 
     setProgress(run, info) {
       this._run = run;
@@ -278,8 +233,7 @@
       const r = this._r;
       const showTabs = flag(this, 'show-tabs', false);
       const showMode = flag(this, 'show-mode', true);
-      const collapsible = flag(this, 'collapsible-auto', false) && this.mode === 'adaptive';
-      const sliderOn = flag(this, 'show-slider', true) && this.mode === 'adaptive' && (!collapsible || !!this._open);
+      const sliderOn = flag(this, 'show-slider', true) && (this.mode === 'adaptive' || flag(this, 'slider-always', false));
 
       r.tabs.classList.toggle('hidden', !showTabs);
       r.modeBox.classList.toggle('hidden', !showMode);
@@ -301,17 +255,11 @@
         b.classList.toggle('is-active', on);
         b.setAttribute('aria-pressed', String(on));
       });
-      if (collapsible) r.mAdaptive.setAttribute('aria-expanded', String(!!this._open));
-      else r.mAdaptive.removeAttribute('aria-expanded');
 
       r.range.min = this.min;
       r.range.max = this.max;
       r.range.value = this.threshold;
       r.val.textContent = this.threshold;
-      // slider-text: eigener Text, {n} steht für den Schwellenwert
-      const tx = (this.getAttribute('slider-text') || 'Aufstieg nach {n} richtigen Aufgaben in Folge').split('{n}');
-      r.lpre.textContent = tx[0];
-      r.lpost.textContent = tx[1] || '';
       this._paintBar();
     }
   }
@@ -320,55 +268,24 @@
   if (!customElements.get('app-header')) customElements.define('app-header', AppHeader);
   if (!customElements.get('app-mode-toolbar')) customElements.define('app-mode-toolbar', AppModeToolbar);
 
-  /* ---------- Hilfsfunktionen für die Apps: MathPortal.ui ---------- */
+  // Kleine API für eigene Skripte: MathPortal.theme.get() / .set('dark') / .toggle()
+  // Hilfen für Apps, die ihre Inhalte neu aufbauen (Scrollposition/Fokus erhalten)
   const ui = {
-    // Beschriftung zu lang für den Knopf → Klasse .is-fade (Ausblenden am Rand, siehe style.css)
-    fade(root) {
-      root.querySelectorAll('button').forEach(function (b) { b.classList.toggle('is-fade', b.scrollWidth > b.clientWidth + 1); });
-    },
-    // fade() erneut bei Größenänderung und nach dem Laden der Schrift (Breiten ändern sich)
-    watchFade(root) {
-      const f = function () { ui.fade(root); };
-      addEventListener('resize', f);
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(f);
-      return f;
-    },
-    // Scrollposition über eine Neuzeichnung hinweg halten (Moduswechsel)
-    keepScroll(fn) {
-      const sx = window.scrollX, sy = window.scrollY;
-      fn();
-      const back = function () { window.scrollTo({ left: sx, top: sy, behavior: 'instant' }); };
-      back();
-      requestAnimationFrame(function () { back(); requestAnimationFrame(back); });
-      setTimeout(back, 0);
-    },
-    // Fokus auf dem Knopf (data-Attribut + Elternelement mit id) nach dem Neuaufbau wiederherstellen
+    keepScroll(fn) { const x = scrollX, y = scrollY; const r = fn(); scrollTo(x, y); return r; },
     keepFocus(fn) {
-      const a = document.activeElement;
-      let host = null, sel = null;
-      if (a && a !== document.body && a.attributes) {
-        const at = Array.prototype.find.call(a.attributes, function (x) { return /^data-/.test(x.name) && x.name !== 'data-ref'; });
-        const h = a.parentElement && a.parentElement.closest('[id]');
-        if (at && h) { host = h.id; sel = '[' + at.name + '="' + at.value.replace(/"/g, '\\"') + '"]'; }
-      }
-      fn();
-      if (sel) {
-        const el = document.querySelector('#' + host + ' ' + sel);
-        if (el && el !== document.activeElement && !el.disabled) el.focus({ preventScroll: true });
-      }
+      const el = document.activeElement; const r = fn();
+      if (el && el !== document.body && document.contains(el) && document.activeElement !== el) el.focus({ preventScroll: true });
+      return r;
     },
-    // Enter soll fokussierte Bedienelemente selbst auslösen (nicht global abfangen)
-    isControl(t) { return !!(t && t.closest && t.closest('button,a,summary,select,textarea,input,[role="tab"]')); }
+    isControl(el) { return !!el && (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || el.isContentEditable); }
   };
 
-  // Kleine API für eigene Skripte: MathPortal.theme.get() / .set('dark') / .toggle(), MathPortal.ui.*
   window.MathPortal = {
-    ui: ui,
+    ui,
     theme: {
       get: currentTheme,
       set: setTheme,
-      next: nextTheme,
-      toggle: function () { setTheme(nextTheme(currentTheme())); }
+      toggle: function () { setTheme(currentTheme() === 'dark' ? 'light' : 'dark'); }
     }
   };
 })();
