@@ -2,53 +2,53 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bruchterme</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
+
+<!-- Zentrales Design und Komponenten (GitHub Pages, Unterordner) -->
 <link rel="stylesheet" href="../../shared/style.css">
 <script src="../../shared/components.js"></script>
-<style>
-.fr{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 .12em;line-height:1.15;font-size:.85em}
-.fr i{font-style:normal;padding:0 .2em}
-.fr i:first-child{border-bottom:.09em solid currentColor}
-.mx{display:inline-flex;align-items:center}
-.term{font-size:clamp(1.15rem,4.6vw,1.7rem);line-height:2.3;text-align:center}
-.steps{margin:.4em 0 0 1.2em;line-height:2}
-.option .k{opacity:.6;margin-right:.5em;font-size:.8em}
-</style>
 </head>
 <body>
+
+<app-header title="Bruchterme" subtitle="+ − · : und Klammern" back-url="../../"></app-header>
+
 <main class="app">
-  <app-header title="Bruchterme" back-url="../../"></app-header>
-  <app-mode-toolbar></app-mode-toolbar>
 
-  <section class="card pad-lg stack">
-    <div class="stats">
-      <div class="stat"><span>Punkte</span> <b id="sP">0</b></div>
-      <div class="stat"><span>Serie</span> <b id="sS">0</b></div>
-      <div class="stat"><span>Stufe</span> <b id="sL">1</b></div>
-      <div class="stat"><span>Richtig</span> <b id="sR">0/0</b></div>
+  <app-mode-toolbar id="tb" show-tabs="false" show-mode="true" show-slider="true" mode="manual" threshold="5"></app-mode-toolbar>
+
+  <section class="card pad stack" aria-label="Einstellungen">
+    <div id="lvBox" hidden><h2>Stufe</h2><div class="grid-3" id="lv"></div></div>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="cNeg" checked> Negative Zahlen</label>
+      <label class="check"><input type="checkbox" id="cMix" checked> Gemischte Zahlen</label>
+      <label class="check"><input type="checkbox" id="cKopf"> Kopfrechnen</label>
     </div>
+  </section>
 
-    <div class="stack" id="ctl">
-      <div class="row" id="lv" hidden></div>
-      <div class="row">
-        <label><input type="checkbox" id="cNeg" checked> Negative Zahlen</label>
-        <label><input type="checkbox" id="cMix" checked> Gemischte Zahlen</label>
-        <label><input type="checkbox" id="cKopf"> Kopfrechnen</label>
-      </div>
-    </div>
+  <section class="stats stats--4">
+    <div class="card stat"><div class="mute xs">Punkte</div><div id="sP" class="stat-value">0</div></div>
+    <div class="card stat"><div class="mute xs">Serie</div><div id="sS" class="stat-value">0</div></div>
+    <div class="card stat"><div class="mute xs">Stufe</div><div id="sL" class="stat-value">1</div></div>
+    <div class="card stat"><div class="mute xs">Richtig</div><div id="sR" class="stat-value">0/0</div></div>
+  </section>
 
-    <div class="pill" id="info"></div>
-    <div id="prompt"></div>
+  <section class="card pad pad-lg stack" aria-label="Aufgabe" aria-live="polite">
+    <div><span class="pill" id="info"></span></div>
+    <p class="q-text" id="prompt"></p>
     <div class="term" id="term"></div>
-    <div class="options" id="opts"></div>
-    <div id="hint" class="feedback" hidden></div>
+    <div class="options options--wide" id="opts"></div>
+    <div id="hint" class="feedback feedback--hint" hidden></div>
     <div class="fb-slot" id="fb"></div>
     <div class="row">
       <button class="btn btn-ghost" id="hintBtn" type="button">kgV-Hilfe</button>
-      <button class="btn btn-primary btn-block" id="next" type="button" disabled>Weiter (Enter)</button>
+      <button class="btn btn-primary" id="next" type="button" disabled>Weiter (Enter)</button>
     </div>
   </section>
+
+  <footer class="foot mute xs">Tipp: Mit den Tasten 1–4 antwortest du, mit Enter geht es weiter.</footer>
 </main>
 
 <script>
@@ -75,13 +75,14 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i 
 /* ---------- Darstellung ---------- */
 const SYM = { '+': '+', '-': '−', '*': '·', ':': ':' };
 const sg = n => n < 0 ? '−' : '';
-const frH = (n, d) => `<span class="fr"><i>${n}</i><i>${d}</i></span>`;
+const frH = (n, d) => `<span class="frac"><span>${n}</span><span>${d}</span></span>`;
 const fh = f => f.d === 1 ? sg(f.n) + ab(f.n) : sg(f.n) + frH(ab(f.n), f.d);
 const fw = f => f.n < 0 ? '(' + fh(f) + ')' : fh(f);
-const mixH = l => `${sg(l.frac.n)}<span class="mx">${l.mix.w}${frH(l.mix.n, l.mix.d)}</span>`;
+const mxH = (w, n, d) => `<span class="mixed"><b class="whole">${w}</b>${frH(n, d)}</span>`;
+const mixH = l => `${sg(l.frac.n)}${mxH(l.mix.w, l.mix.n, l.mix.d)}`;
 const dispH = f => {
   if (S.mixed && S.level >= 3 && f.d > 1 && ab(f.n) > f.d && ab(f.n) % f.d) {
-    return `${sg(f.n)}<span class="mx">${Math.floor(ab(f.n) / f.d)}${frH(ab(f.n) % f.d, f.d)}</span>`;
+    return `${sg(f.n)}${mxH(Math.floor(ab(f.n) / f.d), ab(f.n) % f.d, f.d)}`;
   }
   return fh(f);
 };
@@ -260,16 +261,17 @@ function makeOptions(q) {
 
 /* ---------- App-Zustand ---------- */
 const S = { level: 1, streak: 0, run: 0, points: 0, ok: 0, total: 0, q: null, done: false, hintUsed: false, neg: true, mixed: true, kopf: false };
-const tb = document.querySelector('app-mode-toolbar');
-const isManual = () => /manu/i.test(String((tb && (tb.mode || tb.getAttribute('mode'))) || ''));
-const thr = () => Math.max(3, Math.min(7, +((tb && (tb.threshold || tb.getAttribute('threshold'))) || 5)));
+const tb = $('tb');
+const isManual = () => tb.mode === 'manual';
+const thr = () => tb.threshold;
 
 function drawLevels() {
-  $('lv').hidden = !isManual();
-  $('lv').innerHTML = [1, 2, 3, 4, 5, 6].map(n => `<button type="button" class="chip chip--left${n === S.level ? ' is-active' : ''}" data-lv="${n}">Stufe ${n}</button>`).join('');
+  $('lvBox').hidden = !isManual();
+  $('lv').innerHTML = [1, 2, 3, 4, 5, 6].map(n => `<button type="button" class="chip${n === S.level ? ' is-active' : ''}" aria-pressed="${n === S.level}" data-lv="${n}">Stufe ${n}</button>`).join('');
 }
 function stats() {
   $('sP').textContent = S.points; $('sS').textContent = S.streak; $('sL').textContent = S.level; $('sR').textContent = S.ok + '/' + S.total;
+  tb.setProgress(S.run, `Richtig in Folge: ${S.run} von ${thr()}. Dann geht es mit Stufe ${Math.min(S.level + 1, 6)} weiter.`);
 }
 function newQ() {
   keepScroll(() => keepFocus(() => {
@@ -284,7 +286,7 @@ function newQ() {
     drawLevels(); stats();
   }));
 }
-const stepsHtml = q => `<ol class="steps">${q.steps.map(s => `<li>${s}</li>`).join('')}</ol>`;
+const stepsHtml = q => `<ol class="steps steps--math">${q.steps.map(s => `<li>${s}</li>`).join('')}</ol>`;
 
 function answer(i) {
   if (S.done || !S.q) return;
@@ -296,10 +298,10 @@ function answer(i) {
     if (ok) {
       S.ok++; S.streak++; S.run++; S.points += 10 + Math.min(S.streak, 5) - (S.hintUsed ? 5 : 0);
       if (!isManual() && S.run >= thr() && S.level < 6) { S.level++; S.run = 0; note = `<p><b>Stufe ${S.level} erreicht!</b></p>`; }
-      $('fb').innerHTML = `<div class="feedback feedback--ok"><b>Richtig!</b> ${q.hasParen ? 'Klammern zuerst, dann Punkt vor Strich.' : 'Punkt vor Strich.'}${note}<details><summary>Rechenschritte</summary>${stepsHtml(q)}</details></div>`;
+      $('fb').innerHTML = `<div class="feedback feedback--ok"><p><b>Richtig!</b> ${q.hasParen ? 'Klammern zuerst, dann Punkt vor Strich.' : 'Punkt vor Strich.'}</p>${note}<details><summary class="summary">Rechenschritte</summary>${stepsHtml(q)}</details></div>`;
     } else {
       S.streak = 0; S.run = 0;
-      $('fb').innerHTML = `<div class="feedback feedback--bad"><b>Nicht ganz.</b> ${o.trapMsg}<br>Richtig ist ${q.options.find(x => x.ok).html}.${stepsHtml(q)}</div>`;
+      $('fb').innerHTML = `<div class="feedback feedback--bad"><p><b>Nicht ganz.</b> ${o.trapMsg}</p><p>Richtig ist ${q.options.find(x => x.ok).html}.</p>${stepsHtml(q)}</div>`;
     }
     $('next').disabled = false; stats();
   });
@@ -311,11 +313,12 @@ $('next').addEventListener('click', () => { if (S.done) newQ(); });
 $('hintBtn').addEventListener('click', () => {
   if (!S.q) return; S.hintUsed = true;
   const h = $('hint'); h.hidden = false;
-  h.innerHTML = '<b>Hilfe:</b> Klammern zuerst, dann Punkt vor Strich.' + (S.q.hints.length ? `<ol class="steps">${S.q.hints.map(x => `<li>${x}</li>`).join('')}</ol>` : '');
+  h.innerHTML = '<p><b>Hilfe:</b> Klammern zuerst, dann Punkt vor Strich.</p>' + (S.q.hints.length ? `<ol class="steps steps--math">${S.q.hints.map(x => `<li>${x}</li>`).join('')}</ol>` : '');
 });
-$('lv').addEventListener('click', e => { const b = e.target.closest('[data-lv]'); if (b) { S.level = +b.dataset.lv; newQ(); } });
+$('lv').addEventListener('click', e => { const b = e.target.closest('[data-lv]'); if (b) { S.level = +b.dataset.lv; S.run = 0; newQ(); } });
 ['cNeg', 'cMix', 'cKopf'].forEach(id => $(id).addEventListener('change', e => { e.target.blur(); newQ(); }));
-if (tb) ['change', 'click'].forEach(ev0 => tb.addEventListener(ev0, () => setTimeout(drawLevels, 0)));
+tb.addEventListener('modechange', () => { S.run = 0; drawLevels(); stats(); });
+tb.addEventListener('thresholdchange', () => { S.run = Math.min(S.run, thr() - 1); stats(); });
 document.addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isControl(e.target)) return;
   if (/^[1-4]$/.test(e.key)) { e.preventDefault(); answer(+e.key - 1); }
