@@ -20,11 +20,18 @@
   <app-mode-toolbar id="tb" show-tabs="false" show-mode="true" show-slider="true" mode="manual" threshold="5"></app-mode-toolbar>
 
   <section class="card pad stack" aria-label="Einstellungen">
+    <div><h2>Antwort</h2>
+      <div class="row" id="ams">
+        <button type="button" class="chip chip--grow" data-am="steps">Schrittweise</button>
+        <button type="button" class="chip chip--grow" data-am="choice">Auswahl</button>
+      </div>
+    </div>
     <div id="lvBox" hidden><h2>Stufe</h2><div class="grid-3" id="lv"></div></div>
     <div class="row">
       <label class="check"><input type="checkbox" id="cNeg" checked> Negative Zahlen</label>
       <label class="check"><input type="checkbox" id="cMix" checked> Gemischte Zahlen</label>
       <label class="check"><input type="checkbox" id="cKopf"> Kopfrechnen</label>
+      <label class="check" id="detailLbl"><input type="checkbox" id="cDetail" checked> Ausführliche Schritte</label>
     </div>
   </section>
 
@@ -39,6 +46,16 @@
     <div><span class="pill" id="info"></span></div>
     <p class="q-text" id="prompt"></p>
     <div class="term" id="term"></div>
+    <div id="chain" class="chain" aria-label="Rechenweg"></div>
+    <div id="stepBox" class="stack-sm" hidden>
+      <h2 id="stepTitle"></h2>
+      <p id="stepHint" class="mute small"></p>
+      <div id="stepIn"></div>
+      <div class="row">
+        <button id="chk" class="btn btn-primary" type="button">Prüfen</button>
+        <button id="show" class="btn btn-ghost" type="button">Lösung zeigen</button>
+      </div>
+    </div>
     <div class="options options--wide" id="opts"></div>
     <div id="hint" class="feedback feedback--hint" hidden></div>
     <div class="fb-slot" id="fb"></div>
@@ -48,7 +65,7 @@
     </div>
   </section>
 
-  <footer class="foot mute xs">Tipp: Mit den Tasten 1–4 antwortest du, mit Enter geht es weiter.</footer>
+  <footer class="foot mute xs">Tipp: „Schrittweise“ führt dich Operation für Operation zum Ergebnis (Enter prüft). Bei „Auswahl“ antwortest du mit den Tasten 1–4.</footer>
 </main>
 
 <script>
@@ -260,7 +277,7 @@ function makeOptions(q) {
 }
 
 /* ---------- App-Zustand ---------- */
-const S = { level: 1, streak: 0, run: 0, points: 0, ok: 0, total: 0, q: null, done: false, hintUsed: false, neg: true, mixed: true, kopf: false };
+const S = { level: 1, streak: 0, run: 0, points: 0, ok: 0, total: 0, q: null, done: false, hintUsed: false, neg: true, mixed: true, kopf: false, ans: 'steps', detail: true, steps: [], si: 0, errs: 0, chain: [] };
 const tb = $('tb');
 const isManual = () => tb.mode === 'manual';
 const thr = () => tb.threshold;
@@ -276,14 +293,14 @@ function stats() {
 function newQ() {
   keepScroll(() => keepFocus(() => {
     S.neg = $('cNeg').checked; S.mixed = $('cMix').checked; S.kopf = $('cKopf').checked;
-    const q = gen(S.level, S); q.options = makeOptions(q);
+    S.detail = $('cDetail').checked; const q = gen(S.level, S); q.options = makeOptions(q);
     S.q = q; S.done = false; S.hintUsed = false;
     $('info').textContent = `Stufe ${q.level} · ${q.fractionCount} Brüche · kgV ≤ ${q.maxLcm}${S.kopf ? ' · Kopfrechnen' : ''}`;
-    $('prompt').innerHTML = 'Berechne und kürze vollständig.';
+    $('prompt').innerHTML = S.ans === 'steps' ? 'Löse Schritt für Schritt und kürze vollständig.' : 'Berechne und kürze vollständig.';
     $('term').innerHTML = R(q.ast, true) + ' = ?';
     $('opts').innerHTML = q.options.map((o, i) => `<button type="button" class="option" data-i="${i}"><span class="k">${i + 1}</span>${o.html}</button>`).join('');
     $('fb').innerHTML = ''; $('hint').hidden = true; $('next').disabled = true;
-    drawLevels(); stats();
+    modeSetup(q); drawLevels(); stats();
   }));
 }
 const stepsHtml = q => `<ol class="steps steps--math">${q.steps.map(s => `<li>${s}</li>`).join('')}</ol>`;
@@ -307,6 +324,223 @@ function answer(i) {
   });
 }
 
+/* ---------- Schrittweise Lösung (kontrollierte Schritte) ---------- */
+const kOk = () => ({ k: 'ok' }), kBad = m => ({ k: 'bad', msg: m }), kHint = m => ({ k: 'hint', msg: m });
+const sgn = f => f.n < 0 ? -1 : 1;
+const V = f => ({ n: f.s * (f.w * f.d + f.n), d: f.d });
+const fmtIn = (f, par) => { const b = f.w ? (f.n ? mxH(f.w, f.n, f.d) : String(f.w)) : (f.d === 1 ? String(f.n) : frH(f.n, f.d)); return f.s < 0 ? (par ? `(−${b})` : `−${b}`) : b; };
+const wholeOk = () => S.mixed && S.level >= 3;
+function press(el, on) { el.setAttribute('aria-pressed', on); el.classList.toggle('is-active', on); }
+
+// aktueller Term: fertige Teilterme werden durch ihren Wert ersetzt
+function RT(n, first) {
+  if (n.res) { const h = fh(n.res); return n.res.n < 0 && !first ? '(' + h + ')' : h; }
+  if (n.type === 'frac') {
+    const h = n.mix && !n.conv ? mixH(n) : fh(n.frac);
+    return n.frac.n < 0 && !first ? '(' + h + ')' : h;
+  }
+  if (n.opVal && n.negParen) return '−(' + fh(n.opVal) + ')';
+  const inner = RT(n.left, n.paren ? true : first) + ' ' + SYM[n.op] + ' ' + RT(n.right, false);
+  return n.paren ? (n.negParen ? '−' : '') + '(' + inner + ')' : inner;
+}
+
+const ttl = (n, l, r, t) => `${n.inP ? 'In der Klammer: ' : ''}${fw(l)} ${SYM[n.op]} ${fw(r)} – ${t}`;
+function resCheck(f, v, traps, how) {
+  const x = V(f);
+  if (!same(x, v)) { for (const [k, tv] of traps) if (same(x, tv)) return kBad(TRAPS[k]); return kBad('Das Ergebnis stimmt nicht. ' + how); }
+  if (f.w && f.n >= f.d) return kHint('Der Wert stimmt, aber der Bruchteil einer gemischten Zahl muss kleiner als 1 sein.');
+  if (f.n && gcd(f.n, f.d) > 1) return kHint(`Mathematisch richtig, aber noch nicht vollständig gekürzt (gemeinsamer Teiler ${gcd(f.n, f.d)}).`);
+  return kOk();
+}
+const same = (x, y) => x.n * y.d === y.n * x.d;
+const howTo = (o, L) => o === '+' || o === '-' ? `Erweitere auf den Hauptnenner${L ? ' ' + L : ''} und ${o === '+' ? 'addiere' : 'subtrahiere'} dann die Zähler.` : o === '*' ? 'Zähler mal Zähler, Nenner mal Nenner (vorher kürzen).' : 'Multipliziere mit dem Kehrwert des zweiten Bruchs.';
+const trapsOf = (o, l, r, v0) => {
+  const t = [];
+  if (o === '+' || o === '-') t.push(['den', norm(l.n + (o === '+' ? r.n : -r.n), l.d + r.d)]);
+  if (o === ':') t.push(['recip', mul(l, r)]);
+  t.push(['sign', { n: -v0.n, d: v0.d }]);
+  return t;
+};
+
+function convStep(l) {
+  const e = { s: sgn(l.frac), n: ab(l.frac.n), d: l.frac.d }, m = l.mix;
+  return { title: `${mixH(l)} – gemischte Zahl umwandeln`, hint: 'Ganze · Nenner + Zähler, der Nenner bleibt gleich.', type: 'frac', label: 'Umgewandelt',
+    ans: () => [{ s: e.s, w: 0, n: e.n, d: e.d }], row: fs => `${mixH(l)} = ${fmtIn(fs[0])}`,
+    check([f]) {
+      if (f.n === e.n && f.d === e.d) return f.s === e.s ? kOk() : kBad('Das Vorzeichen stimmt nicht: Bei einer negativen gemischten Zahl ist der ganze Bruch negativ.');
+      if (f.n === m.w + m.n) return kBad(TRAPS.mixed);
+      return same(V(f), { n: e.s * e.n, d: e.d }) ? kHint('Der Wert stimmt, aber hier wird nur umgewandelt: Ganze · Nenner + Zähler.') : kBad(`Rechne ${m.w} · ${m.d} + ${m.n} = ${e.n}. Der Nenner bleibt ${m.d}.`);
+    },
+    apply() { l.conv = true; } };
+}
+function kgvStep(n, l, r, L) {
+  return { node: n, title: ttl(n, l, r, 'Hauptnenner (kgV)'), hint: `Die kleinste Zahl, in der beide Nenner (${l.d} und ${r.d}) stecken.`, type: 'num', label: 'Hauptnenner',
+    ans: () => [L], row: () => `kgV(${l.d}, ${r.d}) = ${L}`,
+    check: ([x]) => x === L ? kOk() : x % L === 0 ? kHint(`${x} ist ein gemeinsamer Nenner, aber nicht der kleinste. Der Hauptnenner ist das kgV.`) : kBad(`Beide Nenner (${l.d} und ${r.d}) müssen in den Hauptnenner passen.`) };
+}
+function expandStep(n, l, r, L) {
+  const E = f => ({ s: sgn(f), w: 0, n: ab(f.n) * L / f.d, d: L }), a = E(l), b = E(r), sy = SYM[n.op];
+  return { node: n, title: ttl(n, l, r, `auf den Hauptnenner ${L} erweitern`), hint: `Erweitere beide Brüche so, dass im Nenner ${L} steht.`, type: 'prod', op: sy, label: 'Erweitert',
+    ans: () => [a, b], row: fs => `${fmtIn(fs[0])} ${sy} ${fmtIn(fs[1], true)}`,
+    check(fs) {
+      for (let i = 0; i < 2; i++) {
+        const e = i ? b : a, f = fs[i], o = i ? r : l;
+        if (f.n === e.n && f.d === e.d) { if (f.s !== e.s) return kBad(`Das Vorzeichen des ${i + 1}. Bruchs stimmt nicht.`); continue; }
+        if (same(V(f), { n: e.s * e.n, d: e.d })) return kHint(`Der Wert des ${i + 1}. Bruchs stimmt, aber der Nenner soll ${L} sein.`);
+        return kBad(L === o.d ? `Der ${i + 1}. Bruch hat schon den Hauptnenner ${L} und bleibt unverändert.` : `Der ${i + 1}. Bruch ist nicht richtig erweitert: Zähler und Nenner mit ${L / o.d} multiplizieren.`);
+      }
+      return kOk();
+    } };
+}
+function recipStep(n, l, r) {
+  const e = { s: sgn(r), w: 0, n: ab(r.d), d: ab(r.n) };
+  return { node: n, title: ttl(n, l, r, 'Kehrwert des zweiten Bruchs'), hint: 'Zähler und Nenner vertauschen, das Vorzeichen bleibt.', type: 'frac', label: 'Kehrwert',
+    ans: () => [e], row: fs => `Kehrwert von ${fw(r)} = ${fmtIn(fs[0])}`,
+    check([f]) {
+      if (f.n === e.n && f.d === e.d) return f.s === e.s ? kOk() : kBad('Das Vorzeichen bleibt beim Kehrwert erhalten.');
+      if (f.n === ab(r.n) && f.d === r.d) return kBad('Beim Kehrwert werden Zähler und Nenner vertauscht.');
+      return kBad(`Der Kehrwert von ${fh({ n: ab(r.n), d: r.d })} entsteht durch Vertauschen von Zähler und Nenner.`);
+    } };
+}
+const rawOf = (o, l, r) => {
+  if (o === '+' || o === '-') { const L = lcm(l.d, r.d); return { n: l.n * (L / l.d) + (o === '+' ? 1 : -1) * r.n * (L / r.d), d: L }; }
+  if (o === '*') return { n: l.n * r.n, d: l.d * r.d };
+  const rc = r.n < 0 ? { n: -r.d, d: -r.n } : { n: r.d, d: r.n };
+  return { n: l.n * rc.n, d: l.d * rc.d };
+};
+function rawStep(n, l, r, v0, raw, reducible, fin) {
+  const o = n.op, rs = raw.n < 0 ? -1 : 1;
+  const t = o === '*' || o === ':' ? 'Zähler mal Zähler, Nenner mal Nenner' : `Zähler ${o === '+' ? 'addieren' : 'subtrahieren'} (Nenner bleibt ${raw.d})`;
+  return { node: n, l, r, v0, title: ttl(n, l, r, t), hint: o === '*' || o === ':' ? 'Noch nicht kürzen, das kommt im nächsten Schritt.' : 'Noch nicht kürzen, das kommt im nächsten Schritt.', type: 'frac', label: 'Zusammengefasst',
+    ans: () => [{ s: rs, w: 0, n: ab(raw.n), d: raw.d }], row: fs => `${fw(l)} ${SYM[o]} ${fw(r)} = ${fmtIn(fs[0])}`,
+    check([f]) {
+      const x = V(f);
+      if (f.n === ab(raw.n) && f.d === raw.d && (f.s === rs || raw.n === 0)) return kOk();
+      if (same(x, v0) && f.n !== 0 && gcd(f.n, f.d) === 1 && reducible) return { k: 'ok', skip: true };      // direkt gekürzt
+      if (same(x, raw)) return kHint(`Der Wert stimmt, aber hier wird nur zusammengefasst: ${ab(raw.n)}/${raw.d}.`);
+      for (const [k, tv] of trapsOf(o, l, r, v0)) if (same(x, tv)) return kBad(TRAPS[k]);
+      return kBad('Das passt nicht. ' + howTo(o, o === '+' || o === '-' ? raw.d : 0));
+    },
+    apply() { if (!reducible) fin(); } };
+}
+function reduceStep(n, l, r, v0, fin) {
+  const raw = rawOf(n.op, l, r), g = gcd(ab(raw.n), raw.d);
+  return { node: n, title: ttl(n, l, r, 'vollständig kürzen'), hint: `Teile Zähler und Nenner durch den ggT (${g}).`, type: 'frac', whole: wholeOk(), label: 'Gekürzt',
+    ans: () => [{ s: sgn(v0), w: 0, n: ab(v0.n), d: v0.d }], row: fs => `${fh(raw)} = ${fmtIn(fs[0])}`,
+    check: ([f]) => resCheck(f, v0, trapsOf(n.op, l, r, v0).filter(x => x[0] === 'sign'), `Teile Zähler und Nenner durch ${g}.`),
+    apply: fin };
+}
+function resultStep(n, l, r, v0, fin) {
+  return { node: n, title: ttl(n, l, r, 'Ergebnis (vollständig gekürzt)'), hint: howTo(n.op, 0), type: 'frac', whole: wholeOk(), label: 'Ergebnis',
+    ans: () => [{ s: sgn(v0), w: 0, n: ab(v0.n), d: v0.d }], row: fs => `${fw(l)} ${SYM[n.op]} ${fw(r)} = ${fmtIn(fs[0])}`,
+    check: ([f]) => resCheck(f, v0, trapsOf(n.op, l, r, v0), howTo(n.op, 0)), apply: fin };
+}
+function negStep(n, v0, v) {
+  return { node: n, title: `${n.inP ? 'In der Klammer: ' : ''}Minus vor der Klammer: −(${fh(v0)})`, hint: 'Das Vorzeichen des Klammerergebnisses wird umgekehrt.', type: 'frac', whole: wholeOk(), label: 'Vorzeichen',
+    ans: () => [{ s: sgn(v), w: 0, n: ab(v.n), d: v.d }], row: fs => `−(${fh(v0)}) = ${fmtIn(fs[0])}`,
+    check: ([f]) => same(V(f), v0) && !same(V(f), v) ? kBad(TRAPS.neg) : resCheck(f, v, [['sign', v0]], 'Kehre das Vorzeichen um.'),
+    apply() { n.res = v; } };
+}
+function opSteps(n) {
+  const l = ev(n.left, null, {}), r = ev(n.right, null, {}), o = n.op;
+  const v0 = ev({ ...n, negParen: false }, null, {}), v = ev(n, null, {});
+  const fin = () => { n.opVal = v0; if (!n.negParen) n.res = v0; };
+  const st = [];
+  if (!S.detail) st.push(resultStep(n, l, r, v0, fin));
+  else {
+    if ((o === '+' || o === '-') && l.d !== r.d) { const L = lcm(l.d, r.d); st.push(kgvStep(n, l, r, L), expandStep(n, l, r, L)); }
+    if (o === ':') st.push(recipStep(n, l, r));
+    const raw = rawOf(o, l, r), reducible = gcd(ab(raw.n), raw.d) > 1;
+    st.push(rawStep(n, l, r, v0, raw, reducible, fin));
+    if (reducible) st.push(reduceStep(n, l, r, v0, fin));
+  }
+  if (n.negParen) st.push(negStep(n, v0, v));
+  return st;
+}
+// Reihenfolge: erst Klammern, dann Punkt vor Strich (jeweils von links nach rechts)
+function plan(q) {
+  const order = [], seen = new Set(), parens = [], leaves = [];
+  const post = n => { if (n.type !== 'op' || seen.has(n)) return; post(n.left); post(n.right); seen.add(n); order.push(n); };
+  const mark = n => { if (n.type === 'op') { n.inP = true; mark(n.left); mark(n.right); } };
+  (function walk(n) { if (n.type === 'frac') { leaves.push(n); return; } walk(n.left); if (n.paren) parens.push(n); walk(n.right); })(q.ast);
+  parens.forEach(p => { mark(p); post(p); });
+  post(q.ast);
+  const st = [];
+  leaves.filter(l => l.mix).forEach(l => st.push(convStep(l)));
+  order.forEach(n => st.push(...opSteps(n)));
+  return st;
+}
+
+const finHTML = whole => `<div class="fin"><button type="button" class="chip fin-sign" data-s="+" aria-label="Vorzeichen wechseln">+</button>${whole ? '<input class="input fin-w" inputmode="numeric" placeholder="ganz" aria-label="Ganze Zahl" autocomplete="off">' : ''}<div class="answer-frac"><input class="input fin-n" inputmode="numeric" placeholder="Zähler" aria-label="Zähler" autocomplete="off"><div class="bar"></div><input class="input fin-d" inputmode="numeric" placeholder="Nenner" aria-label="Nenner" autocomplete="off"></div></div>`;
+function readFin(el) {
+  const sb = el.querySelector('.fin-sign'), s = sb && sb.dataset.s === '-' ? -1 : 1;
+  const v = c => { const i = el.querySelector(c); return i ? i.value.trim() : ''; };
+  const w = v('.fin-w'), n = v('.fin-n'), d = v('.fin-d');
+  if (!/^\d*$/.test(w) || !/^\d*$/.test(n) || !/^\d*$/.test(d)) return { err: 'Bitte nur ganze Zahlen eintragen. Das Minus setzt du mit dem Knopf +/−.' };
+  if (w !== '' && n === '' && d === '') return { s, w: +w, n: 0, d: 1 };
+  if (n === '' || d === '') return { err: 'Trage Zähler und Nenner ein.' };
+  if (+d === 0) return { err: 'Der Nenner darf nicht 0 sein.' };
+  return { s, w: +w || 0, n: +n, d: +d };
+}
+const showFb = (kind, html) => { $('fb').innerHTML = `<div class="feedback feedback--${kind}"><p>${html}</p></div>`; };
+function renderChain() {
+  $('chain').innerHTML = S.chain.map(r => `<div class="chain-row"><b aria-hidden="true">✔</b><span>${r.label}:</span><span class="chain-expr">${r.expr}</span></div>`).join('');
+}
+function renderStep() {
+  const st = S.steps[S.si];
+  $('stepTitle').innerHTML = `Schritt ${S.si + 1} von ${S.steps.length}: ${st.title}`;
+  $('stepHint').textContent = st.hint || '';
+  $('stepIn').innerHTML = st.type === 'num'
+    ? '<div class="answer"><input id="numIn" class="input" inputmode="numeric" placeholder="kgV" aria-label="Hauptnenner" autocomplete="off"></div>'
+    : `<div class="answer">${st.type === 'frac' ? finHTML(st.whole) : finHTML(false) + `<span class="op">${st.op}</span>` + finHTML(false)}</div>`;
+  $('fb').innerHTML = '';
+  const i = $('stepIn').querySelector('input'); if (i) i.focus({ preventScroll: true });
+}
+function checkStep() {
+  if (S.done || !S.q) return;
+  const st = S.steps[S.si];
+  let fs;
+  if (st.type === 'num') { const v = $('numIn').value.trim(); fs = /^\d+$/.test(v) && +v > 0 ? [+v] : [{ err: 'Trage eine ganze Zahl größer 0 ein.' }]; }
+  else fs = [...$('stepIn').querySelectorAll('.fin')].map(readFin);
+  const e = fs.find(f => f && f.err); if (e) return showFb('hint', e.err);
+  const r = st.check(fs);
+  if (r.k === 'ok') return advance(st, fs, r);
+  S.errs++; showFb(r.k === 'bad' ? 'bad' : 'hint', r.msg);
+}
+function advance(st, fs, r) {
+  S.chain.push({ label: `Schritt ${S.si + 1} · ${st.label}`, expr: st.row(fs) });
+  if (st.apply) st.apply();
+  if (r.skip) { const nx = S.steps[S.si + 1]; if (nx && nx.apply) nx.apply(); S.si++; }
+  S.si++;
+  $('term').innerHTML = RT(S.q.ast, true) + (S.si >= S.steps.length ? '' : ' = ?');
+  renderChain();
+  if (S.si >= S.steps.length) finishSteps(); else renderStep();
+}
+function showSolution() {
+  if (S.done || !S.q) return;
+  const st = S.steps[S.si], a = st.ans();
+  S.errs++;
+  showFb('hint', `Lösung für diesen Schritt: <span class="expr expr--sm">${st.type === 'num' ? a[0] : a.map((f, i) => i ? `${st.op} ${fmtIn(f, true)}` : fmtIn(f)).join(' ')}</span> Trage sie ein und prüfe.`);
+}
+function finishSteps() {
+  const q = S.q; S.done = true; S.total++;
+  const clean = S.errs === 0; let note = '';
+  if (clean) {
+    S.ok++; S.streak++; S.run++; S.points += 10 + Math.min(S.streak, 5) - (S.hintUsed ? 5 : 0);
+    if (!isManual() && S.run >= thr() && S.level < 6) { S.level++; S.run = 0; note = `<p><b>Stufe ${S.level} erreicht!</b></p>`; }
+  } else { S.streak = 0; S.run = 0; S.points += 3; }
+  $('stepBox').hidden = true;
+  $('fb').innerHTML = `<div class="feedback feedback--${clean ? 'ok' : 'hint'}"><p class="fb-title">${clean ? '✔ Richtig, ohne Fehler!' : 'Geschafft, aber mit Fehlversuchen.'}</p><p>Ergebnis: <span class="expr expr--sm">${dispH(q.correct)}</span>${clean ? '' : ` (Fehlversuche: ${S.errs})`}</p>${note}</div>`;
+  $('next').disabled = false; $('next').focus(); stats();
+}
+function modeSetup(q) {
+  const st = S.ans === 'steps';
+  $('opts').hidden = st; $('stepBox').hidden = !st; $('chain').innerHTML = ''; S.chain = []; S.errs = 0; S.si = 0;
+  $('detailLbl').hidden = !st;
+  document.querySelectorAll('[data-am]').forEach(b => press(b, b.dataset.am === S.ans));
+  if (st) { S.steps = plan(q); renderStep(); }
+}
+
 /* ---------- Events ---------- */
 $('opts').addEventListener('click', e => { const b = e.target.closest('.option'); if (b) answer(+b.dataset.i); });
 $('next').addEventListener('click', () => { if (S.done) newQ(); });
@@ -316,12 +550,17 @@ $('hintBtn').addEventListener('click', () => {
   h.innerHTML = '<p><b>Hilfe:</b> Klammern zuerst, dann Punkt vor Strich.</p>' + (S.q.hints.length ? `<ol class="steps steps--math">${S.q.hints.map(x => `<li>${x}</li>`).join('')}</ol>` : '');
 });
 $('lv').addEventListener('click', e => { const b = e.target.closest('[data-lv]'); if (b) { S.level = +b.dataset.lv; S.run = 0; newQ(); } });
-['cNeg', 'cMix', 'cKopf'].forEach(id => $(id).addEventListener('change', e => { e.target.blur(); newQ(); }));
+['cNeg', 'cMix', 'cKopf', 'cDetail'].forEach(id => $(id).addEventListener('change', e => { e.target.blur(); newQ(); }));
+$('ams').addEventListener('click', e => { const b = e.target.closest('[data-am]'); if (b && b.dataset.am !== S.ans) { S.ans = b.dataset.am; newQ(); } });
+$('chk').addEventListener('click', checkStep);
+$('show').addEventListener('click', showSolution);
+$('stepIn').addEventListener('click', e => { const b = e.target.closest('.fin-sign'); if (b) { const m = b.dataset.s === '+'; b.dataset.s = m ? '-' : '+'; b.textContent = m ? '−' : '+'; } });
+$('stepIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); checkStep(); } });
 tb.addEventListener('modechange', () => { S.run = 0; drawLevels(); stats(); });
 tb.addEventListener('thresholdchange', () => { S.run = Math.min(S.run, thr() - 1); stats(); });
 document.addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isControl(e.target)) return;
-  if (/^[1-4]$/.test(e.key)) { e.preventDefault(); answer(+e.key - 1); }
+  if (S.ans === 'choice' && /^[1-4]$/.test(e.key)) { e.preventDefault(); answer(+e.key - 1); }
   else if (e.key === 'Enter') {
     if (e.target.closest && e.target.closest('button, a')) return; // nativer Klick
     e.preventDefault();
