@@ -17,7 +17,7 @@
 
 <main class="app">
 
-  <app-mode-toolbar id="tb" show-tabs="false" show-mode="true" show-slider="true" mode="manual" threshold="5"></app-mode-toolbar>
+  <app-mode-toolbar id="tb" show-tabs="false" show-mode="true" show-slider="true" mode="manual" threshold="5" label-adaptive="Auto" collapsible-auto></app-mode-toolbar>
 
   <section class="card pad stack" aria-label="Einstellungen">
     <div><h2>Antwort</h2>
@@ -31,7 +31,7 @@
       <label class="check"><input type="checkbox" id="cNeg" checked> Negative Zahlen</label>
       <label class="check"><input type="checkbox" id="cMix" checked> Gemischte Zahlen</label>
       <label class="check"><input type="checkbox" id="cKopf"> Kopfrechnen</label>
-      <label class="check" id="detailLbl"><input type="checkbox" id="cDetail" checked> Ausführliche Schritte</label>
+      <label class="check" id="detailLbl"><input type="checkbox" id="cDetail"> Ausführliche Schritte</label>
     </div>
   </section>
 
@@ -65,7 +65,7 @@
     </div>
   </section>
 
-  <footer class="foot mute xs">Tipp: „Schrittweise“ führt dich Operation für Operation zum Ergebnis (Enter prüft). Bei „Auswahl“ antwortest du mit den Tasten 1–4.</footer>
+  <footer class="foot mute xs">Tipp: Bei „Schrittweise“ wählst du selbst, welche Rechnung zuerst gelöst wird (Klammern zuerst, Punkt vor Strich, sonst von links nach rechts). Enter prüft, bei der Auswahl der Rechnung und bei „Auswahl“ helfen die Zifferntasten.</footer>
 </main>
 
 <script>
@@ -277,7 +277,7 @@ function makeOptions(q) {
 }
 
 /* ---------- App-Zustand ---------- */
-const S = { level: 1, streak: 0, run: 0, points: 0, ok: 0, total: 0, q: null, done: false, hintUsed: false, neg: true, mixed: true, kopf: false, ans: 'steps', detail: true, steps: [], si: 0, errs: 0, chain: [] };
+const S = { level: 1, streak: 0, run: 0, points: 0, ok: 0, total: 0, q: null, done: false, hintUsed: false, neg: true, mixed: true, kopf: false, ans: 'steps', detail: false, steps: [], si: 0, errs: 0, chain: [], n: 0, picking: false, cands: [], opsDone: 0, opsTotal: 0 };
 const tb = $('tb');
 const isManual = () => tb.mode === 'manual';
 const thr = () => tb.threshold;
@@ -296,7 +296,7 @@ function newQ() {
     S.detail = $('cDetail').checked; const q = gen(S.level, S); q.options = makeOptions(q);
     S.q = q; S.done = false; S.hintUsed = false;
     $('info').textContent = `Stufe ${q.level} · ${q.fractionCount} Brüche · kgV ≤ ${q.maxLcm}${S.kopf ? ' · Kopfrechnen' : ''}`;
-    $('prompt').innerHTML = S.ans === 'steps' ? 'Löse Schritt für Schritt und kürze vollständig.' : 'Berechne und kürze vollständig.';
+    $('prompt').innerHTML = S.ans === 'steps' ? 'Löse Schritt für Schritt: Du entscheidest, welche Rechnung zuerst dran ist.' : 'Berechne und kürze vollständig.';
     $('term').innerHTML = R(q.ast, true) + ' = ?';
     $('opts').innerHTML = q.options.map((o, i) => `<button type="button" class="option" data-i="${i}"><span class="k">${i + 1}</span>${o.html}</button>`).join('');
     $('fb').innerHTML = ''; $('hint').hidden = true; $('next').disabled = true;
@@ -457,18 +457,58 @@ function opSteps(n) {
   if (n.negParen) st.push(negStep(n, v0, v));
   return st;
 }
-// Reihenfolge: erst Klammern, dann Punkt vor Strich (jeweils von links nach rechts)
-function plan(q) {
-  const order = [], seen = new Set(), parens = [], leaves = [];
-  const post = n => { if (n.type !== 'op' || seen.has(n)) return; post(n.left); post(n.right); seen.add(n); order.push(n); };
-  const mark = n => { if (n.type === 'op') { n.inP = true; mark(n.left); mark(n.right); } };
-  (function walk(n) { if (n.type === 'frac') { leaves.push(n); return; } walk(n.left); if (n.paren) parens.push(n); walk(n.right); })(q.ast);
-  parens.forEach(p => { mark(p); post(p); });
-  post(q.ast);
-  const st = [];
-  leaves.filter(l => l.mix).forEach(l => st.push(convStep(l)));
-  order.forEach(n => st.push(...opSteps(n)));
-  return st;
+// Reihenfolge wählt die Person: angeboten werden alle Rechnungen, deren Zahlen schon dastehen
+const isVal = n => n.type === 'frac' || !!n.res;
+const valOf = n => n.res || n.frac;
+const countOps = n => n.type === 'op' ? 1 + countOps(n.left) + countOps(n.right) : 0;
+function markTree(root) {
+  let k = 0;
+  (function walk(n, inP) { if (n.type !== 'op') return; const p = inP || !!n.paren; n.inP = p; walk(n.left, p); n.ix = k++; walk(n.right, p); })(root, false);
+}
+function candidates(root) {
+  const out = [], groups = [];
+  const seqOf = (n, top) => isVal(n) ? [{ t: 'v', n }] : (n.paren && !top) ? [{ t: 'g', n }] : [...seqOf(n.left), { t: 'o', n }, ...seqOf(n.right)];
+  const scan = n => { const s = seqOf(n, true); s.forEach((it, i) => { if (it.t === 'g') groups.push(it.n); else if (it.t === 'o' && s[i - 1].t === 'v' && s[i + 1].t === 'v') out.push({ node: it.n, L: s[i - 1].n, R: s[i + 1].n }); }); };
+  scan(root); for (let g = 0; g < groups.length; g++) scan(groups[g]);
+  const rdy = c => isVal(c.node.left) && isVal(c.node.right);
+  const pf = out.some(c => rdy(c) && c.node.inP);
+  out.sort((a, b) => a.node.ix - b.node.ix);
+  out.forEach(c => {
+    c.html = `${fw(valOf(c.L))} ${SYM[c.node.op]} ${fw(valOf(c.R))}`;
+    c.ok = rdy(c) && (!pf || c.node.inP);
+    c.why = c.ok ? '' : rdy(c) ? 'Klammern zuerst: Rechne erst aus, was in Klammern steht.' : (() => {
+      const o = c.node, u = isVal(o.left) ? o.right : o.left;
+      return '+-'.includes(o.op) && '*:'.includes(u.op) ? `Punkt vor Strich: Rechne zuerst die ${u.op === '*' ? 'Multiplikation' : 'Division'}.` : 'Gleichrangige Rechenzeichen rechnest du von links nach rechts: Beginne weiter links.';
+    })();
+  });
+  return out;
+}
+function startSteps(q) {
+  markTree(q.ast);
+  const leaves = [];
+  (function walk(n) { if (n.type === 'frac') { leaves.push(n); return; } walk(n.left); walk(n.right); })(q.ast);
+  S.steps = leaves.filter(l => l.mix).map(convStep); S.si = 0; S.n = 0; S.picking = false; S.opsDone = 0; S.opsTotal = countOps(q.ast);
+  if (S.steps.length) renderStep(); else nextPhase();
+}
+function nextPhase() {
+  const root = S.q.ast;
+  if (root.res) return finishSteps();
+  const c = candidates(root); S.cands = c;
+  if (c.length === 0) return finishSteps();
+  if (c.length === 1) return takeNode(c[0].node);
+  S.picking = true; renderPick(c);
+}
+function takeNode(n) { S.picking = false; S.steps = opSteps(n); S.si = 0; S.opsDone++; renderStep(); }
+function renderPick(c) {
+  $('stepTitle').innerHTML = `Rechnung ${S.opsDone + 1} von ${S.opsTotal}: Welche Rechnung löst du zuerst?`;
+  $('stepHint').textContent = 'Klammern zuerst, dann Punkt vor Strich, sonst von links nach rechts.';
+  $('stepIn').innerHTML = `<div class="options options--wide">${c.map((x, i) => `<button type="button" class="option" data-p="${i}"><span class="k">${i + 1}</span>${x.html}</button>`).join('')}</div>`;
+  $('chk').hidden = true; $('fb').innerHTML = '';
+}
+function pickNode(i) {
+  const c = S.cands[i]; if (!S.picking || !c || S.done) return;
+  if (!c.ok) { S.errs++; const b = $('stepIn').querySelector(`[data-p="${i}"]`); if (b) b.classList.add('is-bad'); return showFb('bad', c.why); }
+  S.chain.push({ label: `Schritt ${++S.n} · Reihenfolge`, expr: `Zuerst ${c.html}` }); renderChain(); takeNode(c.node);
 }
 
 const finHTML = whole => `<div class="fin"><button type="button" class="chip fin-sign" data-s="+" aria-label="Vorzeichen wechseln">+</button>${whole ? '<input class="input fin-w" inputmode="numeric" placeholder="ganz" aria-label="Ganze Zahl" autocomplete="off">' : ''}<div class="answer-frac"><input class="input fin-n" inputmode="numeric" placeholder="Zähler" aria-label="Zähler" autocomplete="off"><div class="bar"></div><input class="input fin-d" inputmode="numeric" placeholder="Nenner" aria-label="Nenner" autocomplete="off"></div></div>`;
@@ -488,7 +528,8 @@ function renderChain() {
 }
 function renderStep() {
   const st = S.steps[S.si];
-  $('stepTitle').innerHTML = `Schritt ${S.si + 1} von ${S.steps.length}: ${st.title}`;
+  $('stepTitle').innerHTML = (st.node ? `Rechnung ${S.opsDone} von ${S.opsTotal}: ` : '') + st.title;
+  $('chk').hidden = false;
   $('stepHint').textContent = st.hint || '';
   $('stepIn').innerHTML = st.type === 'num'
     ? '<div class="answer"><input id="numIn" class="input" inputmode="numeric" placeholder="kgV" aria-label="Hauptnenner" autocomplete="off"></div>'
@@ -497,7 +538,7 @@ function renderStep() {
   const i = $('stepIn').querySelector('input'); if (i) i.focus({ preventScroll: true });
 }
 function checkStep() {
-  if (S.done || !S.q) return;
+  if (S.done || !S.q || S.picking) return;
   const st = S.steps[S.si];
   let fs;
   if (st.type === 'num') { const v = $('numIn').value.trim(); fs = /^\d+$/.test(v) && +v > 0 ? [+v] : [{ err: 'Trage eine ganze Zahl größer 0 ein.' }]; }
@@ -508,22 +549,24 @@ function checkStep() {
   S.errs++; showFb(r.k === 'bad' ? 'bad' : 'hint', r.msg);
 }
 function advance(st, fs, r) {
-  S.chain.push({ label: `Schritt ${S.si + 1} · ${st.label}`, expr: st.row(fs) });
+  S.chain.push({ label: `Schritt ${++S.n} · ${st.label}`, expr: st.row(fs) });
   if (st.apply) st.apply();
   if (r.skip) { const nx = S.steps[S.si + 1]; if (nx && nx.apply) nx.apply(); S.si++; }
   S.si++;
-  $('term').innerHTML = RT(S.q.ast, true) + (S.si >= S.steps.length ? '' : ' = ?');
+  $('term').innerHTML = RT(S.q.ast, true) + ' = ?';
   renderChain();
-  if (S.si >= S.steps.length) finishSteps(); else renderStep();
+  if (S.si >= S.steps.length) nextPhase(); else renderStep();
 }
 function showSolution() {
   if (S.done || !S.q) return;
+  if (S.picking) { const c = S.cands.find(x => x.ok); S.errs++; return showFb('hint', `Beginne mit: <span class="expr expr--sm">${c.html}</span>`); }
   const st = S.steps[S.si], a = st.ans();
   S.errs++;
   showFb('hint', `Lösung für diesen Schritt: <span class="expr expr--sm">${st.type === 'num' ? a[0] : a.map((f, i) => i ? `${st.op} ${fmtIn(f, true)}` : fmtIn(f)).join(' ')}</span> Trage sie ein und prüfe.`);
 }
 function finishSteps() {
-  const q = S.q; S.done = true; S.total++;
+  const q = S.q; S.done = true; S.total++; S.picking = false;
+  $('term').innerHTML = RT(q.ast, true);
   const clean = S.errs === 0; let note = '';
   if (clean) {
     S.ok++; S.streak++; S.run++; S.points += 10 + Math.min(S.streak, 5) - (S.hintUsed ? 5 : 0);
@@ -538,7 +581,8 @@ function modeSetup(q) {
   $('opts').hidden = st; $('stepBox').hidden = !st; $('chain').innerHTML = ''; S.chain = []; S.errs = 0; S.si = 0;
   $('detailLbl').hidden = !st;
   document.querySelectorAll('[data-am]').forEach(b => press(b, b.dataset.am === S.ans));
-  if (st) { S.steps = plan(q); renderStep(); }
+  S.picking = false;
+  if (st) startSteps(q);
 }
 
 /* ---------- Events ---------- */
@@ -554,13 +598,14 @@ $('lv').addEventListener('click', e => { const b = e.target.closest('[data-lv]')
 $('ams').addEventListener('click', e => { const b = e.target.closest('[data-am]'); if (b && b.dataset.am !== S.ans) { S.ans = b.dataset.am; newQ(); } });
 $('chk').addEventListener('click', checkStep);
 $('show').addEventListener('click', showSolution);
-$('stepIn').addEventListener('click', e => { const b = e.target.closest('.fin-sign'); if (b) { const m = b.dataset.s === '+'; b.dataset.s = m ? '-' : '+'; b.textContent = m ? '−' : '+'; } });
+$('stepIn').addEventListener('click', e => { const pb = e.target.closest('[data-p]'); if (pb) return pickNode(+pb.dataset.p); const b = e.target.closest('.fin-sign'); if (b) { const m = b.dataset.s === '+'; b.dataset.s = m ? '-' : '+'; b.textContent = m ? '−' : '+'; } });
 $('stepIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); checkStep(); } });
 tb.addEventListener('modechange', () => { S.run = 0; drawLevels(); stats(); });
 tb.addEventListener('thresholdchange', () => { S.run = Math.min(S.run, thr() - 1); stats(); });
 document.addEventListener('keydown', e => {
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isControl(e.target)) return;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || isControl(e.target) || e.target.tagName === 'INPUT') return;
   if (S.ans === 'choice' && /^[1-4]$/.test(e.key)) { e.preventDefault(); answer(+e.key - 1); }
+  else if (S.ans === 'steps' && S.picking && /^[1-9]$/.test(e.key)) { e.preventDefault(); pickNode(+e.key - 1); }
   else if (e.key === 'Enter') {
     if (e.target.closest && e.target.closest('button, a')) return; // nativer Klick
     e.preventDefault();
