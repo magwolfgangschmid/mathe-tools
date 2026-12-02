@@ -136,6 +136,9 @@
        show-mode      Manuell/Adaptiv-Umschalter          (Standard: true)
        show-slider    Schwellenregler, nur im Modus adaptiv sichtbar (Standard: true)
        slider-always  Regler auch im Modus manuell zeigen (Standard: false)
+       collapsible-auto  Im Modus adaptiv ist der Regler zunächst ausgeblendet; ein weiterer Klick auf den
+                      aktiven Adaptiv-/Auto-Knopf blendet ihn abwechselnd ein und aus (Fortschritt bleibt sichtbar)
+       slider-text    Text über dem Regler, {n} = eingestellter Wert (Standard: „Aufstieg nach {n} richtigen Aufgaben in Folge“)
        tab            "practice" (Standard) oder "rules"
        mode           "manual" (Standard) oder "adaptive"
        threshold      richtige Aufgaben in Folge bis zum Aufstieg (Standard: 5)
@@ -155,7 +158,7 @@
 
   class AppModeToolbar extends HTMLElement {
     static get observedAttributes() {
-      return ['show-tabs', 'show-mode', 'show-slider', 'slider-always', 'tab', 'mode', 'threshold', 'min', 'max',
+      return ['show-tabs', 'show-mode', 'show-slider', 'slider-always', 'collapsible-auto', 'slider-text', 'tab', 'mode', 'threshold', 'min', 'max',
               'label-practice', 'label-rules', 'label-manual', 'label-adaptive'];
     }
 
@@ -185,8 +188,10 @@
               '<button type="button" class="chip chip--grow" data-mode="adaptive" data-ref="mAdaptive"></button>' +
             '</div></div>' +
             '<div class="stack-sm" data-ref="sliderBox">' +
-              '<label class="lbl" for="' + id + '">Aufstieg nach <span data-ref="val"></span> richtigen Aufgaben in Folge</label>' +
-              '<input id="' + id + '" type="range" step="1" data-ref="range">' +
+              '<div class="stack-sm" data-ref="sliderCtl">' +
+                '<label class="lbl" for="' + id + '"><span data-ref="lt1"></span><span data-ref="val"></span><span data-ref="lt2"></span></label>' +
+                '<input id="' + id + '" type="range" step="1" data-ref="range">' +
+              '</div>' +
               '<div class="progress"><div data-ref="bar"></div></div>' +
               '<p class="mute small" data-ref="info"></p>' +
             '</div>' +
@@ -202,7 +207,12 @@
         });
         r.modeBox.addEventListener('click', (e) => {
           const b = e.target.closest('[data-mode]');
-          if (!b || b.dataset.mode === this.mode) return;
+          if (!b) return;
+          if (b.dataset.mode === this.mode) {            // weiterer Klick auf den aktiven Auto-Knopf: Schwelle ein-/ausblenden
+            if (b.dataset.mode === 'adaptive' && flag(this, 'collapsible-auto', false)) { this._open = !this._open; this._render(); }
+            return;
+          }
+          this._open = false;
           this.mode = b.dataset.mode;
           this._emit('modechange', { mode: this.mode });
         });
@@ -259,7 +269,15 @@
       r.range.min = this.min;
       r.range.max = this.max;
       r.range.value = this.threshold;
-      r.val.textContent = this.threshold;
+      const parts = (this.getAttribute('slider-text') || 'Aufstieg nach {n} richtigen Aufgaben in Folge').split('{n}');
+      r.lt1.textContent = parts[0]; r.val.textContent = parts.length > 1 ? this.threshold : ''; r.lt2.textContent = parts.slice(1).join('');
+      const coll = flag(this, 'collapsible-auto', false);
+      r.sliderCtl.classList.toggle('hidden', coll && !this._open);
+      if (this.mode !== 'adaptive') this._open = false;
+      if (coll && this.mode === 'adaptive') {
+        r.mAdaptive.setAttribute('aria-expanded', String(!!this._open));
+        r.mAdaptive.title = 'Nochmal tippen: Schwelle ' + (this._open ? 'ausblenden' : 'einblenden');
+      } else { r.mAdaptive.removeAttribute('aria-expanded'); r.mAdaptive.removeAttribute('title'); }
       this._paintBar();
     }
   }
@@ -269,15 +287,48 @@
   if (!customElements.get('app-mode-toolbar')) customElements.define('app-mode-toolbar', AppModeToolbar);
 
   // Kleine API für eigene Skripte: MathPortal.theme.get() / .set('dark') / .toggle()
-  // Hilfen für Apps, die ihre Inhalte neu aufbauen (Scrollposition/Fokus erhalten)
+  // Hilfen für Apps, die ihre Inhalte neu aufbauen
   const ui = {
-    keepScroll(fn) { const x = scrollX, y = scrollY; const r = fn(); scrollTo(x, y); return r; },
+    // Scrollposition über einen Neuaufbau hinweg halten
+    keepScroll(fn) { const x = scrollX, y = scrollY; const r = fn(); scrollTo(x, y); requestAnimationFrame(() => scrollTo(x, y)); return r; },
+    // Fokus auch dann behalten, wenn das fokussierte Element neu erzeugt wurde (Suche über id bzw. data-Attribut)
     keepFocus(fn) {
-      const el = document.activeElement; const r = fn();
-      if (el && el !== document.body && document.contains(el) && document.activeElement !== el) el.focus({ preventScroll: true });
+      const el = document.activeElement; let sel = null;
+      if (el && el !== document.body) {
+        if (el.id) sel = '#' + CSS.escape(el.id);
+        else {
+          const host = el.closest('[id]'), at = [...el.attributes].find(a => a.name.startsWith('data-'));
+          if (host && at) sel = '#' + CSS.escape(host.id) + ' [' + at.name + '="' + CSS.escape(at.value) + '"]';
+        }
+      }
+      const r = fn();
+      if (el && el !== document.body && document.activeElement !== el) {
+        const n = el.isConnected ? el : (sel && document.querySelector(sel));
+        if (n && !n.disabled) n.focus({ preventScroll: true });
+      }
       return r;
     },
-    isControl(el) { return !!el && (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || el.isContentEditable); }
+    // Elemente, die Enter/Leertaste selbst verarbeiten (Knöpfe, Links, Kontrollkästchen …); Textfelder zählen nicht
+    isControl(el) {
+      if (!el || !el.tagName) return false;
+      if (el.tagName === 'INPUT') return /^(checkbox|radio|range|button|submit|reset|file|color)$/.test(el.type);
+      return /^(BUTTON|A|SELECT|TEXTAREA|SUMMARY)$/.test(el.tagName) || el.isContentEditable;
+    },
+    // Weicher Rand an waagerecht scrollbaren Zeilen (Klasse .switch-grid): zeigt, dass es weitergeht
+    fade(el) {
+      if (!el) return;
+      const max = el.scrollWidth - el.clientWidth, x = el.scrollLeft;
+      el.style.setProperty('--fade-l', x > 2 ? '1.75rem' : '0px');
+      el.style.setProperty('--fade-r', max - x > 2 ? '1.75rem' : '0px');
+    },
+    watchFade(el) {
+      if (!el || el._fade) return; el._fade = true;
+      const f = () => ui.fade(el);
+      el.addEventListener('scroll', f, { passive: true });
+      addEventListener('resize', f);
+      if (window.ResizeObserver) new ResizeObserver(f).observe(el);
+      requestAnimationFrame(f);
+    }
   };
 
   window.MathPortal = {
