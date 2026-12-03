@@ -185,6 +185,7 @@ const TT={imp:'Gemischte Zahlen in unechte Brüche umwandeln (Ganze · Nenner + 
   sum:'Zähler addieren/subtrahieren: Bilde das Zwischenergebnis auf dem gemeinsamen Nenner (Zähler mit Vorzeichen).',
   reduce:'Ergebnis kürzen: Kürze den Bruch, wenn es geht – oder bestätige, dass er nicht kürzbar ist.'};
 const fi=(pz='',pn='')=>`<span class="answer-frac"><input class="input" inputmode="numeric" autocomplete="off" placeholder="${pz}" aria-label="Zähler"><div class="bar"></div><input class="input" inputmode="numeric" autocomplete="off" placeholder="${pn}" aria-label="Nenner"></span>`;
+const WF='<input class="input" inputmode="numeric" autocomplete="off" placeholder="ganz" aria-label="Ganze">';
 const sn=n=>n<0?M+Math.abs(n):n;
 function chainHTML(k){
   const q=S.q,{ts,N,L,g,rn,rd}=q,sg=x=>x.s<0?M:'+',im=x=>(x.w*x.d+x.n)*(L/x.d),rs=(N<0?M:'')+rn;
@@ -244,6 +245,7 @@ function guide(noFocus){
     $('ans').classList.remove('hidden');$('iw').focus({preventScroll:true});return;
   }
   $('ans').classList.add('hidden');q.gs=1;q.g2=1;
+  q.wholeField=k==='sum'&&!q.seq.includes('ws')&&Math.abs(q.N)>=q.L;   // Zwischenergebnis kann ganz oder gemischt sein
   $('gt').textContent=`Schritt ${q.st+1} – `+(k==='sum'&&q.seq.includes('ws')?'Zu einem Bruch zusammenfassen: Ganze · Hauptnenner + Zähler ergibt den Zähler des Ergebnisbruchs.':(k==='reduce'&&q.seq.includes('ws')?'Gemischte Zahl kürzen: Kürze den Bruchteil, wenn es geht – oder bestätige, dass er nicht kürzbar ist.':TT[k]));
   const pre=(x,i)=>i||x.s<0?`<b>${x.s<0?M:'+'}</b>`:'',sb=id=>`<button class="chip" id="${id}" aria-label="Vorzeichen wechseln">+</button>`;
   let h;
@@ -253,7 +255,7 @@ function guide(noFocus){
   else if(k==='ws')h=sb('gsg')+'<input class="input" inputmode="numeric" autocomplete="off" placeholder="ganz" aria-label="Ganze">'+sb('gsg2')+fi('Zähler','Nenner');
   else if(k==='wb_mix'||(k==='reduce'&&q.seq.includes('ws')))h=sb('gsg')+'<input class="input" inputmode="numeric" autocomplete="off" placeholder="ganz" aria-label="Ganze">'+fi('Zähler','Nenner');
   else if(k==='to_imp'){const rw=Math.floor(q.rn/q.rd),rr=q.rn%q.rd;const plusStr=rw>0&&rr>0?`${q.N<0?`${M}(`:''}<b class="whole">${rw}</b> + ${fr(rr,q.rd)}${q.N<0?')':''}`:`${q.N<0?M:''}<b class="whole">${rw}</b>`;h=`${plusStr} = `+sb('gsg')+fi('Zähler','Nenner');}
-  else h=sb('gsg')+fi();
+  else h=sb('gsg')+(k==='sum'&&q.wholeField?WF:'')+fi(k==='sum'&&q.wholeField?'Zähler':'',k==='sum'&&q.wholeField?'Nenner':'');
   const same=k==='common'&&q.ts.every(x=>x.d===q.ts[0].d)&&!q.ts.some(x=>x.w);
   gb.innerHTML=h+'<button class="btn btn-primary" id="gchk">Prüfen</button>'+(k==='reduce'?'<button class="btn btn-ghost" id="gno">Nicht kürzbar</button>':'')+(same?'<button class="btn btn-ghost" id="gtake">Nenner sind schon gleich – übernehmen</button>':'');
   $('gchk').onclick=()=>gcheck();
@@ -266,6 +268,23 @@ function gcheck(none){
   const q=S.q,k=q.seq&&q.seq[q.st];if(S.done||!k||q.awaitImpChoice)return;
   if(k==='reduce'&&none===true)return q.g===1?adv():miss('Doch, es lässt sich noch kürzen: Zähler und Nenner haben noch einen gemeinsamen Teiler.');
   const v=[...$('gb').querySelectorAll('input')].map(i=>i.value.trim());
+  if(k==='sum'&&q.wholeField){
+    const [wv,zv,dv]=v;
+    if(!/^\d*$/.test(v.join('')))return hint('Bitte nur Ziffern eintragen.');
+    if(!wv&&!zv&&!dv)return hint('Trage das Zwischenergebnis ein: ganze Zahl oder gemischte Zahl.');
+    if(zv&&!dv)return hint('Gib zum Zähler auch den Nenner an.');
+    if(!zv&&dv)return hint('Gib zum Nenner auch den Zähler an (oder lass beide Felder leer).');
+    const w=+wv||0,z=+zv||0,d=dv?+dv:1;
+    if(!d)return hint('Der Nenner darf nicht 0 sein.');
+    if(zv&&z>=d)return hint(w>0?'Der Bruchteil muss kleiner als 1 sein.':'Schreibe das Ergebnis als gemischte Zahl oder ganze Zahl.',1);
+    if(q.gs*(w*d+z)*q.L!==q.N*d)return miss(Math.abs(q.gs*(w*d+z)*q.L)===Math.abs(q.N*d)?'Der Betrag stimmt, aber das Vorzeichen nicht.':'Das ist nicht das Zwischenergebnis. Achte auf Ganze, Zähler und Vorzeichen.',1);
+    if(d===q.L)return adv();
+    if(d>q.L)return miss(`Der Wert stimmt, aber bleib beim Hauptnenner ${q.L}.`,1);
+    q.earlyReduce=true;q.earlyFull=d===q.rd;   // direkt gekürzt: Extrapunkte wie bisher
+    addChain(q.st,0,'direkt gekürzt (+2 Extrapunkte)');q.st++;
+    if(q.earlyFull){addChain(q.st,0,'schon vollständig gekürzt');q.st++;}
+    q.se=0;guide();return hint('Stark – direkt im ersten Schritt gekürzt (+2 Extrapunkte)!'+(q.earlyFull?'':' Geht es noch weiter?'),2);
+  }
   if(k==='wb_mix'||(k==='reduce'&&q.seq.includes('ws'))){
     if(!/^\d*$/.test(v.join('')))return hint('Bitte nur Ziffern eintragen.');
     const w=v[0]?+v[0]:0,z=v[1]?+v[1]:0,d=v[2]?+v[2]:1;
@@ -414,7 +433,7 @@ function stats(){
   try{localStorage.setItem('bz',JSON.stringify({s:S.score,b:S.best,r:S.right,t:S.total}))}catch(e){}
   $('sScore').textContent=S.score;$('sStreak').textContent=S.streak;$('sBest').textContent=`(${S.best})`;$('sRate').textContent=`${S.right}/${S.total}`;
   const auto=S.mode==='adaptive';
-  tb.setProgress(auto?S.cnt:0,auto?autoInfo():'');
+  tb.setProgress(auto?S.cnt:0,'');
 }
 function renderCfg(){
   const auto=S.mode==='adaptive';
