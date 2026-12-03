@@ -564,34 +564,392 @@ function showSolution() {
   S.errs++;
   showFb('hint', `Lösung für diesen Schritt: <span class="expr expr--sm">${st.type === 'num' ? a[0] : a.map((f, i) => i ? `${st.op} ${fmtIn(f, true)}` : fmtIn(f)).join(' ')}</span> Trage sie ein und prüfe.`);
 }
-function finishSteps() {
-  const q = S.q; S.done = true; S.total++; S.picking = false;
-  $('term').innerHTML = RT(q.ast, true);
-  const clean = S.errs === 0; let note = '';
-  if (clean) {
-    S.ok++; S.streak++; S.run++; S.points += 10 + Math.min(S.streak, 5) - (S.hintUsed ? 5 : 0);
-    if (!isManual() && S.run >= thr() && S.level < 6) { S.level++; S.run = 0; note = `<p><b>Stufe ${S.level} erreicht!</b></p>`; }
-  } else { S.streak = 0; S.run = 0; S.points += 3; }
-  $('stepBox').hidden = true;
-  $('fb').innerHTML = `<div class="feedback feedback--${clean ? 'ok' : 'hint'}"><p class="fb-title">${clean ? '✔ Richtig, ohne Fehler!' : 'Geschafft, aber mit Fehlversuchen.'}</p><p>Ergebnis: <span class="expr expr--sm">${dispH(q.correct)}</span>${clean ? '' : ` (Fehlversuche: ${S.errs})`}</p>${note}</div>`;
-  $('next').disabled = false; $('next').focus(); stats();
-}
-function modeSetup(q) {
-  const st = S.ans === 'steps';
-  $('opts').hidden = st; $('stepBox').hidden = !st; $('chain').innerHTML = ''; S.chain = []; S.errs = 0; S.si = 0;
-  $('detailLbl').hidden = !st;
-  document.querySelectorAll('[data-am]').forEach(b => press(b, b.dataset.am === S.ans));
-  S.picking = false;
-  if (st) startSteps(q);
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bruchterme</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
+
+<!-- Zentrales Design und Komponenten (GitHub Pages, Unterordner) -->
+<link rel="stylesheet" href="../../shared/style.css">
+<script src="../../shared/components.js"></script>
+</head>
+<body>
+
+<app-header title="Bruchterme" subtitle="+ − · : und Klammern" back-url="../../"></app-header>
+
+<main class="app">
+
+  <app-mode-toolbar id="tb" show-tabs="false" show-mode="true" show-slider="true" mode="manual" threshold="5" label-adaptive="Auto" collapsible-auto></app-mode-toolbar>
+
+  <section class="card pad stack" aria-label="Einstellungen">
+    <div><h2>Antwort</h2>
+      <div class="row" id="ams">
+        <button type="button" class="chip chip--grow" data-am="steps">Schrittweise</button>
+        <button type="button" class="chip chip--grow" data-am="choice">Auswahl</button>
+      </div>
+    </div>
+    <div id="lvBox" hidden><h2>Stufe</h2><div class="grid-3" id="lv"></div></div>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="cNeg" checked> Negative Zahlen</label>
+      <label class="check"><input type="checkbox" id="cMix" checked> Gemischte Zahlen</label>
+      <label class="check"><input type="checkbox" id="cKopf"> Kopfrechnen</label>
+      <label class="check" id="detailLbl"><input type="checkbox" id="cDetail"> Ausführliche Schritte</label>
+    </div>
+  </section>
+
+  <section class="stats stats--4">
+    <div class="card stat"><div class="mute xs">Punkte</div><div id="sP" class="stat-value">0</div></div>
+    <div class="card stat"><div class="mute xs">Serie</div><div id="sS" class="stat-value">0</div></div>
+    <div class="card stat"><div class="mute xs">Stufe</div><div id="sL" class="stat-value">1</div></div>
+    <div class="card stat"><div class="mute xs">Richtig</div><div id="sR" class="stat-value">0/0</div></div>
+  </section>
+
+  <section class="card pad pad-lg stack" aria-label="Aufgabe" aria-live="polite">
+    <div><span class="pill" id="info"></span></div>
+    <p class="q-text" id="prompt"></p>
+    <div class="term" id="term"></div>
+    <div id="chain" class="chain" aria-label="Rechenweg"></div>
+    <div id="stepBox" class="stack-sm" hidden>
+      <h2 id="stepTitle"></h2>
+      <p id="stepHint" class="mute small"></p>
+      <div id="stepIn"></div>
+      <div class="row">
+        <button id="chk" class="btn btn-primary" type="button">Prüfen</button>
+        <button id="show" class="btn btn-ghost" type="button">Lösung zeigen</button>
+      </div>
+    </div>
+    <div class="options options--wide" id="opts"></div>
+    <div id="hint" class="feedback feedback--hint" hidden></div>
+    <div class="fb-slot" id="fb"></div>
+    <div class="row">
+      <button class="btn btn-ghost" id="hintBtn" type="button">kgV-Hilfe</button>
+      <button class="btn btn-primary" id="next" type="button" disabled>Weiter (Enter)</button>
+    </div>
+  </section>
+
+  <footer class="foot mute xs">Tipp: Bei „Schrittweise“ wählst du selbst, welche Rechnung zuerst gelöst wird (Klammern zuerst, Punkt vor Strich, sonst von links nach rechts). Enter prüft, bei der Auswahl der Rechnung und bei „Auswahl“ helfen die Zifferntasten.</footer>
+</main>
+
+<script>
+(() => {
+'use strict';
+const ui = (window.MathPortal && window.MathPortal.ui) || {};
+const keepScroll = ui.keepScroll || (f => f());
+const keepFocus = ui.keepFocus || (f => f());
+const isControl = ui.isControl || (el => !!el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName));
+const $ = id => document.getElementById(id);
+
+/* ---------- exakte Bruch-Arithmetik ---------- */
+const ab = Math.abs, rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)];
+const gcd = (a, b) => b ? gcd(b, a % b) : ab(a);
+const lcm = (a, b) => a / gcd(a, b) * b;
+const norm = (n, d) => { if (d < 0) { n = -n; d = -d; } const g = gcd(n, d) || 1; return { n: n / g, d: d / g }; };
+const add = (a, b) => norm(a.n * b.d + b.n * a.d, a.d * b.d);
+const sub = (a, b) => norm(a.n * b.d - b.n * a.d, a.d * b.d);
+const mul = (a, b) => norm(a.n * b.n, a.d * b.d);
+const div = (a, b) => { if (b.n === 0) throw 0; return norm(a.n * b.d, a.d * b.n); };
+const eq = (a, b) => a.n * b.d === b.n * a.d;
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+/* ---------- Darstellung ---------- */
+const SYM = { '+': '+', '-': '−', '*': '·', ':': ':' };
+const sg = n => n < 0 ? '−' : '';
+const frH = (n, d) => `<span class="frac"><span>${n}</span><span>${d}</span></span>`;
+const fh = f => f.d === 1 ? sg(f.n) + ab(f.n) : sg(f.n) + frH(ab(f.n), f.d);
+const fw = f => f.n < 0 ? '(' + fh(f) + ')' : fh(f);
+const mxH = (w, n, d) => `<span class="mixed"><b class="whole">${w}</b>${frH(n, d)}</span>`;
+const mixH = l => `${sg(l.frac.n)}${mxH(l.mix.w, l.mix.n, l.mix.d)}`;
+const dispH = f => {
+  if (S.mixed && S.level >= 3 && f.d > 1 && ab(f.n) > f.d && ab(f.n) % f.d) {
+    return `${sg(f.n)}${mxH(Math.floor(ab(f.n) / f.d), ab(f.n) % f.d, f.d)}`;
+  }
+  return fh(f);
+};
+function R(n, first) {
+  if (n.type === 'frac') {
+    const h = n.mix ? mixH(n) : fh(n.frac);
+    return n.frac.n < 0 && !first ? '(' + h + ')' : h;
+  }
+  const inner = R(n.left, n.paren ? true : first) + ' ' + SYM[n.op] + ' ' + R(n.right, false);
+  return n.paren ? (n.negParen ? '−' : '') + '(' + inner + ')' : inner;
 }
 
-/* ---------- Events ---------- */
-$('opts').addEventListener('click', e => { const b = e.target.closest('.option'); if (b) answer(+b.dataset.i); });
-$('next').addEventListener('click', () => { if (S.done) newQ(); });
-$('hintBtn').addEventListener('click', () => {
-  if (!S.q) return; S.hintUsed = true;
-  const h = $('hint'); h.hidden = false;
-  h.innerHTML = '<p><b>Hilfe:</b> Klammern zuerst, dann Punkt vor Strich.</p>' + (S.q.hints.length ? `<ol class="steps steps--math">${S.q.hints.map(x => `<li>${x}</li>`).join('')}</ol>` : '');
+/* ---------- Stufen ---------- */
+const LV = {
+  1: { k: 3, d: 5, l: 12 }, 2: { k: 3, d: 6, l: 18 }, 3: { k: 3, d: 8, l: 24 },
+  4: { k: 0, d: 9, l: 30 }, 5: { k: 4, d: 10, l: 36 }, 6: { k: 4, d: 12, l: 48 }
+};
+
+/* ---------- AST: Rechnen (optional mit Fehler 'err') und Schritte ---------- */
+function ev(nd, err, c) {
+  if (nd.type === 'frac') {
+    if (err === 'mixed' && nd.mix) { const m = nd.mix; return norm(nd.frac.n < 0 ? -(m.w + m.n) : m.w + m.n, m.d); }
+    return nd.frac;
+  }
+  let v;
+  const o = nd.op;
+  if (err === 'neg' && o === '-' && nd.right.type === 'op' && nd.right.paren && '+-'.includes(nd.right.op)) {
+    const l = ev(nd.left, err, c), a = ev(nd.right.left, err, c), b = ev(nd.right.right, err, c);
+    v = sub(l, a); v = nd.right.op === '+' ? add(v, b) : sub(v, b);
+  } else {
+    const l = ev(nd.left, err, c), r = ev(nd.right, err, c);
+    if (o === '+' || o === '-') {
+      const L = lcm(l.d, r.d);
+      if (c.max && L > c.max) c.bad = true;
+      v = err === 'den' ? norm(l.n + (o === '+' ? r.n : -r.n), l.d + r.d) : (o === '+' ? add(l, r) : sub(l, r));
+      if (c.steps) {
+        const ea = { n: l.n * L / l.d, d: L }, eb = { n: r.n * L / r.d, d: L };
+        const raw = { n: ea.n + (o === '+' ? eb.n : -eb.n), d: L };
+        c.steps.push(`${fw(l)} ${SYM[o]} ${fw(r)}: kgV(${l.d}, ${r.d}) = ${L} → ${fh(ea)} ${SYM[o]} ${fw(eb)} = ${fh(raw)}${raw.d !== v.d ? ' = ' + fh(v) : ''}${o === '-' && r.n < 0 ? ' (minus minus = plus)' : ''}`);
+        c.hints.push(`kgV(${l.d}, ${r.d}) = ${L}`);
+      }
+    } else if (o === '*') {
+      v = mul(l, r);
+      if (c.steps) {
+        const raw = { n: l.n * r.n, d: l.d * r.d };
+        c.steps.push(`${fw(l)} · ${fw(r)} = ${fh(raw)}${raw.d !== v.d ? ' = ' + fh(v) : ''}`);
+        c.hints.push('Multiplikation: Zähler mal Zähler, Nenner mal Nenner (vorher kürzen)');
+      }
+    } else {
+      v = err === 'recip' ? mul(l, r) : div(l, r);
+      if (c.steps) {
+        const rec = r.n < 0 ? { n: -r.d, d: -r.n } : { n: r.d, d: r.n };
+        c.steps.push(`${fw(l)} : ${fw(r)} = ${fw(l)} · ${fw(rec)} = ${fh(v)}`);
+        c.hints.push('Division: mit dem Kehrwert des zweiten Bruchs multiplizieren');
+      }
+    }
+  }
+  if (nd.negParen && err !== 'neg') {
+    const w = { n: -v.n, d: v.d };
+    if (c.steps) { c.steps.push(`Minus vor der Klammer: −(${fh(v)}) = ${fh(w)}`); c.hints.push('Minus vor der Klammer kehrt das Vorzeichen um'); }
+    v = w;
+  }
+  if (c.max && (ab(v.n) > 150 || v.d > 72)) c.bad = true;
+  return v;
+}
+const parse = items => {
+  const a = items.slice();
+  for (const set of [['*', ':'], ['+', '-']]) {
+    for (let i = 1; i < a.length;) {
+      if (set.includes(a[i])) a.splice(i - 1, 3, { type: 'op', op: a[i], left: a[i - 1], right: a[i + 1] });
+      else i += 2;
+    }
+  }
+  return a[0];
+};
+
+/* ---------- Generator ---------- */
+function makeLeaf(level, dmax, neg, mixed, kopf) {
+  const d = 2 + rnd(dmax - 1);
+  let n, mix = null, f;
+  do { n = 1 + rnd(kopf ? Math.min(d + 1, 5) : d + Math.floor(d / 2)); } while (gcd(n, d) !== 1 || n === d);
+  f = { n, d };
+  if (mixed && level >= 3 && Math.random() < 0.3) {
+    do { n = 1 + rnd(d - 1); } while (gcd(n, d) !== 1);
+    const w = 1 + rnd(2);
+    mix = { w, n, d }; f = { n: w * d + n, d };
+  }
+  if (neg) f = { n: -f.n, d: f.d };
+  return { type: 'frac', frac: f, mix, mixed: !!mix, negSign: neg };
+}
+
+// negatives Zwischenergebnis irgendwo im Term (Teilterme und Endergebnis)
+function anyNeg(nd) {
+  if (nd.type === 'frac') return false;
+  if (ev(nd, null, {}).n < 0) return true;
+  return anyNeg(nd.left) || anyNeg(nd.right);
+}
+function gen(level, o) {
+  for (let t = 0; ; t++) {
+    const lv = t > 4000 ? 1 : level, cfg = LV[lv];
+    const k = cfg.k || (Math.random() < 0.5 ? 3 : 4);
+    const dmax = o.kopf ? Math.min(cfg.d, 6) : cfg.d, maxL = o.kopf ? Math.min(cfg.l, 18) : cfg.l;
+    // Vorzeichen
+    const negs = Array(k).fill(false);
+    if (o.neg && lv >= 2) {
+      if (lv === 2) { if (Math.random() < 0.6) negs[rnd(k)] = true; }
+      else for (let i = 0; i < k; i++) negs[i] = Math.random() < 0.3;
+    }
+    const leaves = negs.map(n => makeLeaf(lv, dmax, n, o.mixed, o.kopf));
+    // Operatoren
+    const pm = () => pick(['+', '-']), md = () => pick(['*', ':']);
+    const ops = Array.from({ length: k - 1 }, () => Math.random() < (lv <= 2 ? 0.35 : 0.45) ? md() : pm());
+    // Klammern
+    let groups = [];
+    const two = lv >= 5 && !o.kopf && k === 4 && Math.random() < 0.4;
+    if (two) { groups = [[0, 1], [2, 3]]; ops[0] = pm(); ops[1] = md(); ops[2] = pm(); }
+    else if (lv >= 5 && !o.kopf || Math.random() < (lv <= 2 ? 0.5 : 0.7)) {
+      const size = (k === 4 && lv >= 4 && !o.kopf && Math.random() < 0.4) ? 3 : 2;
+      const s = rnd(k - size + 1);
+      groups = [[s, s + size - 1]];
+      if (!ops.slice(s, s + size - 1).some(x => '+-'.includes(x))) ops[s] = pm();
+      if (lv >= 3 && s > 0 && Math.random() < 0.5) ops[s - 1] = '-';
+    }
+    if (!ops.some(x => '+-'.includes(x))) ops[0] = pm();
+    if (lv >= 5 && !ops.some(x => '*:'.includes(x))) continue;
+    // Baum
+    const items = [];
+    leaves.forEach((l, i) => { items.push(l); if (i < k - 1) items.push(ops[i]); });
+    [...groups].sort((a, b) => b[0] - a[0]).forEach(([s, e]) => {
+      const nd = parse(items.slice(2 * s, 2 * e + 1));
+      nd.paren = true;
+      if (s === 0 && o.neg && lv >= 3 && Math.random() < 0.4) nd.negParen = true;
+      items.splice(2 * s, 2 * (e - s) + 1, nd);
+    });
+    const ast = parse(items);
+    const c = { max: maxL, bad: false, steps: [], hints: [] };
+    let correct;
+    try { correct = ev(ast, null, c); } catch (e) { continue; }
+    if (c.bad || correct.n === 0 || ab(correct.n / correct.d) > 12) continue;
+    if (!o.neg && anyNeg(ast)) continue;
+    // Schrittliste
+    const pre = leaves.filter(l => l.mix).map(l => `${mixH(l)} = ${fh(l.frac)}`);
+    return { level: lv, fractionCount: k, maxLcm: maxL, ast, correct, leaves,
+      steps: [...pre, ...c.steps, `Ergebnis (gekürzt): ${dispH(correct)}`],
+      hints: c.hints, hasParen: groups.length };
+  }
+}
+
+/* ---------- Optionen & Fehlerdiagnose ---------- */
+const TRAPS = {
+  den: 'Nenner werden nicht addiert! Erst auf den Hauptnenner (kgV) erweitern, dann nur die Zähler addieren oder subtrahieren.',
+  recip: 'Beim Dividieren musst du mit dem Kehrwert des zweiten Bruchs multiplizieren.',
+  neg: 'Minus vor der Klammer kehrt alle Vorzeichen in der Klammer um.',
+  mixed: 'Gemischte Zahl umwandeln: Ganze · Nenner + Zähler, nicht Ganze + Zähler.',
+  unreduced: 'Der Wert stimmt, aber das Ergebnis ist nicht vollständig gekürzt.',
+  sign: 'Vorzeichen prüfen: minus · plus = minus, minus · minus = plus.',
+  near: 'Rechenfehler beim Erweitern oder Zusammenfassen – rechne die Schritte noch einmal nach.'
+};
+function makeOptions(q) {
+  const key = f => f.n + '/' + f.d, isRaw = f => gcd(f.n, f.d) !== 1;
+  const cands = [];
+  shuffle(['den', 'recip', 'neg', 'mixed', 'unreduced', 'sign']).forEach(k => {
+    let f;
+    if (k === 'unreduced') { const m = pick([2, 3]); if (q.correct.d * m > 99) return; f = { n: q.correct.n * m, d: q.correct.d * m }; }
+    else if (k === 'sign') f = { n: -q.correct.n, d: q.correct.d };
+    else { try { f = ev(q.ast, k, {}); } catch (e) { return; } }
+    if (!S.neg && f.n < 0) return;
+    cands.push({ frac: f, trapKey: k, trapMsg: TRAPS[k] });
+  });
+  const opts = [{ frac: q.correct, ok: true }];
+  for (const cd of cands) {
+    if (opts.length >= 4) break;
+    if (cd.frac.d <= 0 || opts.some(o => key(o.frac) === key(cd.frac))) continue;
+    if (!isRaw(cd.frac) && opts.some(o => eq(o.frac, cd.frac))) continue;
+    opts.push(cd);
+  }
+  for (let g = 1; opts.length < 4; g++) {
+    const f = norm(q.correct.n + pick([-1, 1]) * g, q.correct.d);
+    if ((S.neg || f.n >= 0) && !opts.some(o => eq(o.frac, f))) opts.push({ frac: f, trapKey: 'near', trapMsg: TRAPS.near });
+  }
+  opts.forEach(o => { o.html = dispH(o.frac); });
+  return shuffle(opts);
+}
+
+/* ---------- App-Zustand ---------- */
+const S = { level: 1, streak: 0, run: 0, points: 0, ok: 0, total: 0, q: null, done: false, hintUsed: false, neg: true, mixed: true, kopf: false, ans: 'steps', detail: false, steps: [], si: 0, errs: 0, chain: [], n: 0, picking: false, cands: [], opsDone: 0, opsTotal: 0 };
+const tb = $('tb');
+const isManual = () => tb.mode === 'manual';
+const thr = () => tb.threshold;
+
+function drawLevels() {
+  $('lvBox').hidden = !isManual();
+  $('lv').innerHTML = [1, 2, 3, 4, 5, 6].map(n => `<button type="button" class="chip${n === S.level ? ' is-active' : ''}" aria-pressed="${n === S.level}" data-lv="${n}">Stufe ${n}</button>`).join('');
+}
+function stats() {
+  $('sP').textContent = S.points; $('sS').textContent = S.streak; $('sL').textContent = S.level; $('sR').textContent = S.ok + '/' + S.total;
+  tb.setProgress(S.run, `Richtig in Folge: ${S.run} von ${thr()}. Dann geht es mit Stufe ${Math.min(S.level + 1, 6)} weiter.`);
+}
+function newQ() {
+  keepScroll(() => keepFocus(() => {
+    S.neg = $('cNeg').checked; S.mixed = $('cMix').checked; S.kopf = $('cKopf').checked;
+    S.detail = $('cDetail').checked; const q = gen(S.level, S); q.options = makeOptions(q);
+    S.q = q; S.done = false; S.hintUsed = false;
+    $('info').textContent = `Stufe ${q.level} · ${q.fractionCount} Brüche · kgV ≤ ${q.maxLcm}${S.kopf ? ' · Kopfrechnen' : ''}`;
+    $('prompt').innerHTML = S.ans === 'steps' ? 'Löse Schritt für Schritt: Du entscheidest, welche Rechnung zuerst dran ist.' : 'Berechne und kürze vollständig.';
+    $('term').innerHTML = R(q.ast, true) + ' = ?';
+    $('opts').innerHTML = q.options.map((o, i) => `<button type="button" class="option" data-i="${i}"><span class="k">${i + 1}</span>${o.html}</button>`).join('');
+    $('fb').innerHTML = ''; $('hint').hidden = true; $('next').disabled = true;
+    modeSetup(q); drawLevels(); stats();
+  }));
+}
+const stepsHtml = q => `<ol class="steps steps--math">${q.steps.map(s => `<li>${s}</li>`).join('')}</ol>`;
+
+function answer(i) {
+  if (S.done || !S.q) return;
+  const q = S.q, o = q.options[i]; S.done = true; S.total++;
+  const ok = !!o.ok;
+  keepScroll(() => {
+    [...$('opts').children].forEach((b, j) => { b.disabled = true; if (q.options[j].ok) b.classList.add('is-ok'); else if (j === i) b.classList.add('is-bad'); });
+    let note = '';
+    if (ok) {
+      S.ok++; S.streak++; S.run++; S.points += 10 + Math.min(S.streak, 5) - (S.hintUsed ? 5 : 0);
+      if (!isManual() && S.run >= thr() && S.level < 6) { S.level++; S.run = 0; note = `<p><b>Stufe ${S.level} erreicht!</b></p>`; }
+      $('fb').innerHTML = `<div class="feedback feedback--ok"><p><b>Richtig!</b> ${q.hasParen ? 'Klammern zuerst, dann Punkt vor Strich.' : 'Punkt vor Strich.'}</p>${note}<details><summary class="summary">Rechenschritte</summary>${stepsHtml(q)}</details></div>`;
+    } else {
+      S.streak = 0; S.run = 0;
+      $('fb').innerHTML = `<div class="feedback feedback--bad"><p><b>Nicht ganz.</b> ${o.trapMsg}</p><p>Richtig ist ${q.options.find(x => x.ok).html}.</p>${stepsHtml(q)}</div>`;
+    }
+    $('next').disabled = false; stats();
+  });
+}
+
+/* ---------- Schrittweise Lösung (kontrollierte Schritte) ---------- */
+const kOk = () => ({ k: 'ok' }), kBad = m => ({ k: 'bad', msg: m }), kHint = m => ({ k: 'hint', msg: m });
+const sgn = f => f.n < 0 ? -1 : 1;
+const V = f => ({ n: f.s * (f.w * f.d + f.n), d: f.d });
+const fmtIn = (f, par) => { const b = f.w ? (f.n ? mxH(f.w, f.n, f.d) : String(f.w)) : (f.d === 1 ? String(f.n) : frH(f.n, f.d)); return f.s < 0 ? (par ? `(−${b})` : `−${b}`) : b; };
+const wholeOk = () => S.mixed && S.level >= 3;
+function press(el, on) { el.setAttribute('aria-pressed', on); el.classList.toggle('is-active', on); }
+
+// aktueller Term: fertige Teilterme werden durch ihren Wert ersetzt
+function RT(n, first) {
+  if (n.res) { const h = fh(n.res); return n.res.n < 0 && !first ? '(' + h + ')' : h; }
+  if (n.type === 'frac') {
+    const h = n.mix && !n.conv ? mixH(n) : fh(n.frac);
+    return n.frac.n < 0 && !first ? '(' + h + ')' : h;
+  }
+  if (n.opVal && n.negParen) return '−(' + fh(n.opVal) + ')';
+  const inner = RT(n.left, n.paren ? true : first) + ' ' + SYM[n.op] + ' ' + RT(n.right, false);
+  return n.paren ? (n.negParen ? '−' : '') + '(' + inner + ')' : inner;
+}
+
+const ttl = (n, l, r, t) => `${n.inP ? 'In der Klammer: ' : ''}${fw(l)} ${SYM[n.op]} ${fw(r)} – ${t}`;
+function resCheck(f, v, traps, how) {
+  const x = V(f);
+  if (!same(x, v)) { for (const [k, tv] of traps) if (same(x, tv)) return kBad(TRAPS[k]); return kBad('Das Ergebnis stimmt nicht. ' + how); }
+  if (f.w && f.n >= f.d) return kHint('Der Wert stimmt, aber der Bruchteil einer gemischten Zahl muss kleiner als 1 sein.');
+  if (f.n && gcd(f.n, f.d) > 1) return kHint(`Mathematisch richtig, aber noch nicht vollständig gekürzt (gemeinsamer Teiler ${gcd(f.n, f.d)}).`);
+  return kOk();
+}
+const same = (x, y) => x.n * y.d === y.n * x.d;
+const howTo = (o, L) => o === '+' || o === '-' ? `Erweitere auf den Hauptnenner${L ? ' ' + L : ''} und ${o === '+' ? 'addiere' : 'subtrahiere'} dann die Zähler.` : o === '*' ? 'Zähler mal Zähler, Nenner mal Nenner (vorher kürzen).' : 'Multipliziere mit dem Kehrwert des zweiten Bruchs.';
+const trapsOf = (o, l, r, v0) => {
+  const t = [];
+  if (o === '+' || o === '-') t.push(['den', norm(l.n + (o === '+' ? r.n : -r.n), l.d + r.d)]);
+  if (o === ':') t.push(['recip', mul(l, r)]);
+  t.push(['sign', { n: -v0.n, d: v0.d }]);
+  return t;
+};
+
+function convStep(l) {
+  const e = { s: sgn(l.frac), n: ab(l.frac.n), d: l.frac.d }, m = l.mix;
+  return { title: `${mixH(l)} – gemischte Zahl umwandeln`, hint: 'Ganze · Nenner + Zähler, der Nenner bleibt gleich.', type: 'frac', label: 'Umgewandelt',
+    ans: () => [{ s: e.s, w: 0, n: e.n, d: e.d }], row: fs => `${mixH(l)} = ${fmtIn(fs[0])}`,
+    check([f]) {
+      if (f.n === e.n && f.d === e.d) return f.s === e.s ? kOk() : kBad('Das Vorzeichen stimmt nicht: Bei einer negativen gemischten Zahl ist der ganze Bruch negativ.');
+      if (f.n === m.w + m.n) return kBad(TRAPS.mixed);
+      return same(V(f), { n: e.s * e.n, d: e.d }) ? kHint('Der Wert stimmt, aber hier wird nur umgewandelt: Ganze · Nenner + Zähler.') : kBad(`Rechne ${m.w} · ${m.d} + ${m.n} = ${e.n}. Der Nenner bleibt ${m.d}.`);
+    },
+    apply() { l.conv = true; } };
+}
+function kgvStep(n, l, r, L) {
+  return { node: n, title: ttl(n, l, r, 'Hauptnenner (kgV)'), hint: `Die kleinste Zahl, in der beide Nenner (${l.d} und ${r.d}) stecken.`, type: 'num
+lass="steps steps--math">${S.q.hints.map(x => `<li>${x}</li>`).join('')}</ol>` : '');
 });
 $('lv').addEventListener('click', e => { const b = e.target.closest('[data-lv]'); if (b) { S.level = +b.dataset.lv; S.run = 0; newQ(); } });
 ['cNeg', 'cMix', 'cKopf', 'cDetail'].forEach(id => $(id).addEventListener('change', e => { e.target.blur(); newQ(); }));
