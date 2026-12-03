@@ -24,6 +24,7 @@
    16. Rechenweg-Kette & Schritt-Eingaben
    17. Faktoren-Kategorien & Hilfe
    18. Bruchterme
+   19. Additions-/Subtraktions-App (geführte Schritte, Schalterzeile)
    ========================================================= */
 
 
@@ -446,3 +447,26 @@ app-mode-toolbar { display: grid; gap: .75rem; }
 .term { font-size: clamp(1.15rem, 4.6vw, 1.7rem); line-height: 2.3; text-align: center; }
 .option .k { opacity: .6; margin-right: .5em; font-size: .8em; }
 .steps--math { line-height: 2; }
+
+
+/* ---------- 19. Additions-/Subtraktions-App ---------- */
+
+/* Schalterzeile: eine Zeile, waagerecht scrollbar, weicher Rand (MathPortal.ui.fade) */
+.switch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.switch-grid .chip { width: 100%; white-space: nowrap; }
+p[data-ref="info"]:empty { display: none; }
+
+.chip--sm { min-height: 2rem; min-width: 0; padding: .2rem .65rem; font-size: .8rem; white-space: nowrap; }
+
+.score-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
+.btn-ghost.is-active { background: var(--acc); color: var(--acc-fg); border-color: var(--acc); }
+
+/* Geführter Schritt */
+.guide { display: grid; gap: .6rem; background: var(--soft); border-radius: var(--radius-sm); padding: .8rem 1rem; }
+.guide-title { font-weight: 600; }
+
+/* Rechenweg-Kette (Fließtext mit Brüchen) */
+.chain-step { background: var(--ok-bg); border-radius: var(--radius-sm); padding: .5rem .8rem; line-height: 2.1; }
+.chain-step .tag { display: inline-block; margin-right: .5rem; font-weight: 800; color: var(--ok); }
+
+.hint.is-ok { color: var(--ok); }
