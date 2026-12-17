@@ -72,7 +72,7 @@ const ui = MathPortal.ui;
 const sym = '·';
 const LVNAME = ['Zehnerzahlen', 'Hunderter-Partner', 'Tausender-Partner', '3–4 Faktoren', 'Kombiniert', 'Kombiniert plus'];
 const PAIRS = {
-  1: [[2, 5], [4, 5], [20, 5], [5, 10]],
+  1: [[20, 5], [5, 10], [40, 5], [50, 2]],
   2: [[4, 25], [25, 4], [2, 50], [20, 50], [5, 20]],
   3: [[8, 125], [25, 40], [50, 20], [40, 25], [125, 8]],
 };
@@ -93,6 +93,7 @@ const rnd = n => Math.floor(Math.random() * n);
 const pick = a => a[rnd(a.length)];
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 // runde Zahl = eine Ziffer von 1 bis 9 mal Zehnerpotenz (z. B. 100, 40, 0,5, 2000)
+const isSingleInt = x => Number.isInteger(x) && x >= 1 && x < 10;   // einstellige ganze Zahl
 const isRound = x => { const s = Math.abs(r6(x)); if (!s) return false;
   for (let k = -3; k <= 7; k++) { const m = s / 10 ** k; if (Math.abs(m - Math.round(m)) < 1e-9 && Math.round(m) >= 1 && Math.round(m) <= 9) return true; }
   return false; };
@@ -123,7 +124,7 @@ function gVorteil(tries = 0) {
   for (let i = 0; i < f.length; i++) for (let j = i + 1; j < f.length; j++) pairs.push([f[i], f[j]]);
   // eindeutig: kein anderes Paar darf ebenfalls eine runde Zahl ergeben (sonst neu würfeln)
   const wrongPairs = pairs.filter(([a, b]) => !((a === p && b === q) || (a === q && b === p)));
-  if ((wrongPairs.some(([a, b]) => isRound(a * b)) || new Set(f).size < f.length) && tries < 80) return gVorteil(tries + 1);
+  if ((wrongPairs.some(([a, b]) => isRound(a * b)) || wrongPairs.length < 2 || f.every(isSingleInt) || new Set(f).size < f.length) && tries < 80) return gVorteil(tries + 1);
   const others = shuffle(wrongPairs).slice(0, 3);
   const s1 = {label: 'Zuerst', prompt: 'Schritt 1: Welche zwei Faktoren rechnest du zuerst? Ihr Produkt sollte eine runde Zahl sein.',
     expr: `${f.map(fmt).join(` ${sym} `)} = ?`,
@@ -169,6 +170,7 @@ function gKopfMul() {
   const I = lv <= 1 ? 1 : lv <= 2 ? 2 : 3;
   let x1 = pick(D) * 10 ** rnd(I + 1), x2 = pick(D) * 10 ** rnd(I + 1);
   if (lv <= 4 && (x1 >= 250 || x2 >= 250)) return gKopfMul();
+  if (isSingleInt(x1) && isSingleInt(x2)) return gKopfMul();   // keine Einer · Einer
   if (S.dec && Math.random() < .4) x1 = x1 / 10;
   const ans = r6(x1 * x2);
   if (ans > 1e6) return gKopfMul();
@@ -222,22 +224,39 @@ function splitRound(x, y) {
   }
   return best;
 }
-function gRund() {
+function gRund(tries = 0) {
   let [a, b] = pick(RUND[S.level]);
   if (Math.random() < .5) [a, b] = [b, a];
   const ans = r6(a * b);
   const sa = splitRound(a, b), sb = splitRound(b, a);
-  // bevorzugt die Zerlegung des Faktors, die die rundeste Zahl liefert
   const useA = sa && (!sb || zeros(sa.d * b) >= zeros(sb.d * a));
-  const sp = useA ? sa : sb, x = useA ? a : b, y = useA ? b : a;
-  const work = sp ? `${sp.c} ${sym} ${sp.d} ${sym} ${y} = ${sp.c} ${sym} ${fmt(sp.d * y)} = ${fmt(ans)}` : `${a} ${sym} ${b} = ${fmt(ans)}`;
-  return {
-    prompt: 'Rechne geschickt im Kopf. Zerlege einen Faktor so, dass ein Teil mit dem anderen eine runde Zahl ergibt:',
-    expr: `${a} ${sym} ${b} = ?`,
-    opts: numOpts(ans, [[ans * 2, 'Verdoppelt statt zerlegt'], [ans / 2, 'Halbiert statt zerlegt'], [ans / 10, 'Nullen-Fehler: eine Null zu wenig'], [ans * 10, 'Nullen-Fehler: eine Null zu viel']]),
-    expl: `${a} ${sym} ${b} = ${work}.`,
-    tip: sp ? `Zerlege ${x} in ${sp.c} · ${sp.d}. Dann ist ${sp.d} · ${y} = ${fmt(sp.d * y)} eine runde Zahl. Rechnung: ${work}.` : `Hier gibt es keine kürzere Zerlegung. Rechne ${a} · ${b} direkt aus.`
-  };
+  const sp = useA ? sa : sb;
+  if (!sp) {   // keine sinnvolle Zerlegung: direkt rechnen
+    return {prompt: 'Rechne im Kopf:', expr: `${a} ${sym} ${b} = ?`,
+      opts: numOpts(ans, [[ans * 2, 'Verdoppelt statt halbiert'], [ans / 2, 'Halbiert statt verdoppelt'], [ans / 10, 'Nullen-Fehler: eine Null zu wenig'], [ans * 10, 'Nullen-Fehler: eine Null zu viel']]),
+      expl: `${a} ${sym} ${b} = ${fmt(ans)}.`, tip: 'Rechne mit den Ziffern und hänge danach die Nullen an.'};
+  }
+  const x = useA ? a : b, y = useA ? b : a, c = sp.c, d = sp.d, R = r6(d * y);
+  const corr = `(${fmt(y)} ${sym} ${fmt(d)}) ${sym} ${fmt(c)}`;
+  // Falsche Klammern: andere Zerlegungen von x, bei denen y · d2 keine runde Zahl ergibt
+  const wrong = [];
+  for (let d2 = 2; d2 < x; d2++) if (x % d2 === 0 && d2 !== d && !isRound(y * d2))
+    wrong.push([`(${fmt(y)} ${sym} ${fmt(d2)}) ${sym} ${fmt(x / d2)}`, `${fmt(y)} · ${fmt(d2)} ist keine runde Zahl`]);
+  if (wrong.length < 2 && tries < 60) return gRund(tries + 1);
+  const s1 = {label: 'Zerlegung', prompt: `Schritt 1: Zerlege ${fmt(x)} = ${fmt(c)} · ${fmt(d)}. Welche Klammer macht den Rechenvorteil?`,
+    expr: `${a} ${sym} ${b} = ?`, opts: strOpts(corr, wrong.slice(0, 3)),
+    expl: `${fmt(x)} = ${fmt(c)} · ${fmt(d)}, und ${fmt(d)} · ${fmt(y)} = ${fmt(R)} ist rund.`,
+    line: `${a} ${sym} ${b} = ${corr}`, tip: `Zerlege ${fmt(x)} so, dass ein Teil mit ${fmt(y)} eine runde Zahl ergibt.`};
+  const s2 = {label: 'Teilprodukt', prompt: `Schritt 2: Berechne ${fmt(y)} ${sym} ${fmt(d)} = ?`, expr: `${fmt(y)} ${sym} ${fmt(d)} = ?`,
+    opts: numOpts(R, [[R * 10, 'Nullen-Fehler: eine Null zu viel'], [R / 10, 'Nullen-Fehler: eine Null zu wenig'], [y + d, 'Addiert statt multipliziert']]),
+    expl: `${fmt(y)} ${sym} ${fmt(d)} = ${fmt(R)}, eine runde Zahl.`, line: `${fmt(y)} ${sym} ${fmt(d)} = ${fmt(R)}`,
+    tip: 'Rechne mit den Ziffern und hänge danach die Nullen an.'};
+  const s3 = {label: 'Ergebnis', prompt: `Schritt 3: Nun ${fmt(R)} ${sym} ${fmt(c)} = ?`, expr: `${fmt(R)} ${sym} ${fmt(c)} = ?`,
+    opts: numOpts(ans, [[ans * 10, 'Nullen-Fehler: eine Null zu viel'], [ans / 10, 'Nullen-Fehler: eine Null zu wenig'], [ans * 2, 'Doppelt gezählt']]),
+    expl: `${fmt(R)} ${sym} ${fmt(c)} = ${fmt(ans)}.`, line: `${fmt(R)} ${sym} ${fmt(c)} = ${fmt(ans)}`,
+    tip: 'Mit der runden Zahl weiterrechnen geht meist schnell.'};
+  return {steps: [s1, s2, s3],
+    tipAll: `Schritt 1: ${fmt(x)} = ${fmt(c)} · ${fmt(d)}, dann ${fmt(d)} · ${fmt(y)} = ${fmt(R)} (rund). Schritt 2: ${fmt(R)} · ${fmt(c)} = ${fmt(ans)}. Also ${a} · ${b} = (${fmt(y)} · ${fmt(d)}) · ${fmt(c)} = ${fmt(ans)}.`};
 }
 
 // 4. Platzhalter x (Multiplikation bzw. Division)
@@ -278,9 +297,16 @@ function gPlatz(isDiv) {
 
 /* ---------- Ablauf ---------- */
 const GEN = {vorteil: gVorteil, klammer: gKlammer, kopfmul: gKopfMul, platzmul: () => gPlatz(false), rund: gRund, kopfdiv: gKopfDiv, platzdiv: () => gPlatz(true)};
-function gen() {
+function gen(tries = 0) {
   const pool = S.op === 'mul' ? MUL : S.op === 'div' ? DIV : MUL.concat(DIV);
   const o = GEN[pick(pool)]();
+  if (tries < 100 && ((o.steps && o.steps.some(s => s.opts.length < 3)) || (!o.steps && o.opts.length < 3))) return gen(tries + 1);
+  // keine Produkte aus lauter einstelligen Zahlen (z. B. 2 · 2 oder 2 · x = 8)
+  const e0 = (o.steps ? o.steps[0].expr : o.expr).replace(/ = \?$/, '');
+  if (tries < 100 && e0.includes('·')) {
+    const nums = (e0.match(/\d+(?:,\d+)?/g) || []).map(s => Number(s.replace(',', '.')));
+    if (nums.length >= 2 && nums.every(isSingleInt)) return gen(tries + 1);
+  }
   if (!o.steps) {   // Einzelaufgabe als ein Schritt
     const ok = o.correctHtml || o.opts.find(x => x.ok).html;
     o.steps = [{label: 'Ergebnis', prompt: o.prompt, expr: o.expr, opts: o.opts, expl: o.expl, tip: o.tip, line: `${o.expr.replace(' = ?', '')} = ${ok}`}];
