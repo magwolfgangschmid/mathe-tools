@@ -46,6 +46,7 @@
 
   <section class="card pad pad-lg stack" aria-live="polite">
     <div><span class="pill" id="info"></span></div>
+    <div class="expr" id="orig" aria-label="Ursprüngliche Rechnung"></div>
     <p class="q-text" id="prompt"></p>
     <div class="expr" id="expr"></div>
     <div id="chain" class="chain" aria-label="Rechenweg"></div>
@@ -243,6 +244,7 @@ function gen() {
     o.steps = [{label: 'Ergebnis', prompt: o.prompt, expr: o.expr, opts: o.opts, expl: o.expl, tip: o.tip, line: `${o.expr.replace(' = ?', '')} = ${ok}`}];
     o.tipAll = o.tip;
   }
+  o.origExpr = o.steps[0].expr;   // ursprüngliche Rechnung, wird immer oben angezeigt
   o.summary = o.steps.map(s => s.expl).join(' ');
   return o;
 }
@@ -259,7 +261,9 @@ function stats() {
 function renderStep() {
   const q = S.q, st = q.steps[q.step];
   $('prompt').textContent = st.prompt;
+  $('orig').innerHTML = `<span class="mute small">Aufgabe:</span> ${q.origExpr}`;
   $('expr').innerHTML = st.expr;
+  $('expr').hidden = q.steps.length === 1 || q.step === 0;   // Teilschritt nur bei mehrstufigen Aufgaben, Schritt 1 wäre doppelt
   $('opts').innerHTML = st.opts.map((o, i) => `<button type="button" class="option" data-i="${i}"><span class="k">${i + 1}</span>${o.html}</button>`).join('');
   $('info').textContent = `Stufe ${S.level} · ${LVNAME[S.level - 1]}${S.dec ? ' · Dezimale Einheiten' : ''}${q.steps.length > 1 ? ` · Schritt ${q.step + 1} von ${q.steps.length}` : ''}`;
 }
