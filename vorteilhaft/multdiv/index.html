@@ -198,21 +198,40 @@ function gKopfDiv() {
     tip: 'Streiche bei beiden Zahlen gleich viele Nullen. Der Rest ist eine kleine Division.'
   };
 }
-// 3c. Runde Faktoren: 4 · 50, 8 · 25, 16 · 5 … (Trick über 100, 10 oder 1000)
-const RUND = {1: [[16, 5], [12, 5], [14, 5], [24, 5]], 2: [[4, 50], [8, 25], [6, 50], [4, 25], [12, 25]], 3: [[8, 125], [24, 5], [32, 5], [16, 50], [8, 250]]};
-RUND[4] = RUND[5] = RUND[6] = RUND[3].concat(RUND[2]);
+// 3c. Runde Faktoren, steigend: Stufe 1 einstellig (ohne Nullen), Stufe 2 ein- und zweistellig, 625 erst in Stufe 5–6
+const RUND = {
+  1: [[2, 50], [4, 50], [8, 25], [3, 400], [6, 50], [2, 500], [7, 50], [4, 25], [9, 50]],
+  2: [[12, 5], [14, 5], [16, 5], [24, 5], [12, 25], [16, 25], [18, 50], [14, 50], [36, 25], [12, 50]],
+  3: [[8, 125], [16, 125], [24, 125], [32, 25], [16, 50], [8, 250], [12, 250], [24, 250]],
+  4: [[8, 125], [16, 125], [32, 125], [16, 50], [24, 250], [48, 25], [44, 25]]
+};
+RUND[5] = RUND[6] = RUND[4].concat([[4, 625], [8, 625], [12, 625], [16, 625]]);
+// Zerlegung ohne Division: x = c · d, und d · y ergibt die rundeste Zahl (meiste Nullen), z. B. 12 · 25 = 3 · 4 · 25 = 3 · 100
+const zeros = n => { let z = 0; n = Math.round(n); while (n > 0 && n % 10 === 0) { z++; n /= 10; } return z; };
+function splitRound(x, y) {
+  let best = null;
+  for (let d = 2; d < x; d++) {
+    if (x % d || !isRound(d * y)) continue;
+    const z = zeros(d * y);
+    if (!best || z > best.z) best = {c: x / d, d, z};
+  }
+  return best;
+}
 function gRund() {
   let [a, b] = pick(RUND[S.level]);
   if (Math.random() < .5) [a, b] = [b, a];
-  const ans = r6(a * b), big = Math.max(a, b), small = Math.min(a, b);
-  const trick = {5: `${small} · 10 : 2`, 50: `${small} · 100 : 2`, 25: `${small} · 100 : 4`, 125: `${small} · 1000 : 8`, 250: `${small} · 1000 : 4`}[big];
-  const tr = trick ? trick : `${small} · ${big}`;
+  const ans = r6(a * b);
+  const sa = splitRound(a, b), sb = splitRound(b, a);
+  // bevorzugt die Zerlegung des Faktors, die die rundeste Zahl liefert
+  const useA = sa && (!sb || zeros(sa.d * b) >= zeros(sb.d * a));
+  const sp = useA ? sa : sb, x = useA ? a : b, y = useA ? b : a;
+  const work = sp ? `${sp.c} ${sym} ${sp.d} ${sym} ${y} = ${sp.c} ${sym} ${fmt(sp.d * y)} = ${fmt(ans)}` : `${a} ${sym} ${b} = ${fmt(ans)}`;
   return {
-    prompt: 'Rechne geschickt im Kopf. Forme einen Faktor in eine runde Zahl um:',
+    prompt: 'Rechne geschickt im Kopf. Zerlege einen Faktor so, dass ein Teil mit dem anderen eine runde Zahl ergibt:',
     expr: `${a} ${sym} ${b} = ?`,
-    opts: numOpts(ans, [[ans * 2, 'Verdoppelt statt halbiert'], [ans / 2, 'Halbiert statt verdoppelt'], [ans / 10, 'Nullen-Fehler: eine Null zu wenig'], [ans * 10, 'Nullen-Fehler: eine Null zu viel']]),
-    expl: `${a} ${sym} ${b} = ${tr} = ${fmt(ans)}.`,
-    tip: `Der große Faktor ${big} wird zur runden Zahl: ${big} = ${ {5: '10 : 2', 50: '100 : 2', 25: '100 : 4', 125: '1000 : 8', 250: '1000 : 4'}[big] || big } Rechne also mit dem runden Teil und teile den Rest.`
+    opts: numOpts(ans, [[ans * 2, 'Verdoppelt statt zerlegt'], [ans / 2, 'Halbiert statt zerlegt'], [ans / 10, 'Nullen-Fehler: eine Null zu wenig'], [ans * 10, 'Nullen-Fehler: eine Null zu viel']]),
+    expl: `${a} ${sym} ${b} = ${work}.`,
+    tip: sp ? `Zerlege ${x} in ${sp.c} · ${sp.d}. Dann ist ${sp.d} · ${y} = ${fmt(sp.d * y)} eine runde Zahl. Rechnung: ${work}.` : `Hier gibt es keine kürzere Zerlegung. Rechne ${a} · ${b} direkt aus.`
   };
 }
 
