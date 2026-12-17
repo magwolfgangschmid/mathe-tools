@@ -329,4 +329,12 @@ tb.addEventListener('modechange', e => { S.mode = e.detail.mode; S.run = 0; S.wr
 tb.addEventListener('thresholdchange', e => { S.thr = e.detail.value; S.run = Math.min(S.run, S.thr - 1); stats(); });
 document.addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || ui.isControl(e.target)) return;
-  if (/^[1-4]$/.test(e.key) && !S.done) { e.preventDefault(); answ
+  if (/^[1-4]$/.test(e.key) && !S.done) { e.preventDefault(); answer(+e.key - 1); }
+  else if (e.key === 'Enter' && S.done) { e.preventDefault(); newQ(); }
+});
+
+newQ();
+})();
+</script>
+</body>
+</html>
