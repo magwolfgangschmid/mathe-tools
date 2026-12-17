@@ -162,8 +162,13 @@ function gKlammer() {
 }
 // 3a. Kopfrechnen Multiplikation mit Stellenwert
 function gKopfMul() {
-  const D = [2, 3, 4, 5, 6, 7, 8, 9, 12, 15, 25, 35, 45], I = S.level <= 1 ? 1 : S.level <= 2 ? 2 : 3;
+  // Stufe 1: nur einstellige Faktoren (ohne Nullen); Stufe 2: bis 15 und höchstens zwei Nullen;
+  // zweistellige Faktoren mit mehreren Nullen (z. B. 250 · 450) erst in den höchsten Stufen
+  const lv = S.level;
+  const D = lv <= 1 ? [2, 3, 4, 5, 6, 7, 8, 9] : lv === 2 ? [2, 3, 4, 5, 6, 7, 8, 9, 12, 15] : lv <= 4 ? [2, 3, 4, 5, 6, 7, 8, 9, 12, 15] : [2, 3, 4, 5, 6, 7, 8, 9, 12, 15, 25, 35, 45];
+  const I = lv <= 1 ? 1 : lv <= 2 ? 2 : 3;
   let x1 = pick(D) * 10 ** rnd(I + 1), x2 = pick(D) * 10 ** rnd(I + 1);
+  if (lv <= 4 && (x1 >= 250 || x2 >= 250)) return gKopfMul();
   if (S.dec && Math.random() < .4) x1 = x1 / 10;
   const ans = r6(x1 * x2);
   if (ans > 1e6) return gKopfMul();
