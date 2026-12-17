@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kopfrechnen &amp; Rechengesetze</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../shared/style.css">
+<script src="../../shared/components.js"></script>
+<style>
+/* minimal: Gleichungen und Zahlen */
+.expr { line-height: 1.5; }
+.option { font-variant-numeric: tabular-nums; }
+.hint.is-warn { color: var(--warn); }
+</style>
+</head>
+<body>
+<app-header title="Kopfrechnen &amp; Rechengesetze" subtitle="Vorteilsrechnen, Klammern, x-Aufgaben" back-url="../../"></app-header>
+
+<main class="app">
+
+  <app-mode-toolbar id="tb" show-tabs="false" show-mode="true" show-slider="true" mode="manual" threshold="5" label-adaptive="Auto" collapsible-auto></app-mode-toolbar>
+
+  <section class="card pad stack" aria-label="Einstellungen">
+    <div>
+      <h2>Rechenart</h2>
+      <div class="row" id="ops">
+        <button type="button" class="chip chip--grow" data-op="mul">Multiplikation</button>
+        <button type="button" class="chip chip--grow" data-op="div">Division</button>
+        <button type="button" class="chip chip--grow" data-op="mix">Gemischt</button>
+      </div>
+    </div>
+    <div class="row">
+      <button type="button" class="chip" id="dec" aria-pressed="false">Dezimale Einheiten</button>
+    </div>
+    <div id="manualBox"><h2>Stufe</h2><div class="grid-3" id="lvls"></div></div>
+  </section>
+
+  <section class="stats">
+    <div class="card stat"><div class="mute xs">Punkte</div><div id="sP" class="stat-value">0</div></div>
+    <div class="card stat"><div class="mute xs">Serie (Bestwert)</div><div class="stat-value"><span id="sS">0</span> <span id="sB" class="mute small">(0)</span></div></div>
+    <div class="card stat"><div class="mute xs">Richtig</div><div id="sR" class="stat-value">0/0</div></div>
+  </section>
+
+  <section class="card pad pad-lg stack" aria-live="polite">
+    <div><span class="pill" id="info"></span></div>
+    <p class="q-text" id="prompt"></p>
+    <div class="expr" id="expr"></div>
+    <div id="chain" class="chain" aria-label="Rechenweg"></div>
+    <div class="options options--wide" id="opts"></div>
+    <p id="hint" class="hint"></p>
+    <div class="fb-slot" id="fb"></div>
+    <div class="row">
+      <button type="button" class="btn btn-ghost" id="tip">Rechentrick-Hilfe</button>
+      <button type="button" class="btn btn-primary" id="next" disabled>Weiter (Enter)</button>
+      <button type="button" class="btn btn-ghost" id="reset">Punkte zurücksetzen</button>
+    </div>
+  </section>
+
+  <footer class="foot mute xs">Tipp: Die Tasten 1–4 wählen eine Antwort, Enter geht weiter. Erst denken, dann prüfen: Gibt es zwei Faktoren mit runder Zahl als Produkt?</footer>
+</main>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const tb = $('tb');
+const ui = MathPortal.ui;
+const sym = '·';
+const LVNAME = ['Zehnerzahlen', 'Hunderter-Partner', 'Tausender-Partner', '3–4 Faktoren', 'Kombiniert', 'Kombiniert plus'];
+const PAIRS = {
+  1: [[2, 5], [4, 5], [20, 5], [5, 10]],
+  2: [[4, 25], [25, 4], [2, 50], [20, 50], [5, 20]],
+  3: [[8, 125], [25, 40], [50, 20], [40, 25], [125, 8]],
+};
+PAIRS[4] = [[4, 250], [25, 400], [16, 625], [50, 20], [8, 125]];
+PAIRS[5] = PAIRS[6] = PAIRS[4];
+const DECP = [[2.5, 4], [0.5, 20], [0.2, 5], [2.5, 40], [1.25, 8], [0.25, 4], [0.5, 2], [2.5, 8]];
+const EXTRA = {1: [3, 4, 6, 7, 8, 9], 2: [3, 4, 6, 7, 8, 9, 12, 13]};
+const extras = lv => EXTRA[lv] || [3, 6, 7, 9, 11, 12, 13, 15, 17, 18, 19];
+const MUL = ['vorteil', 'klammer', 'kopfmul', 'platzmul'], DIV = ['kopfdiv', 'platzdiv'];
+
+const S = {op: 'mix', dec: false, mode: tb.mode, level: 1, thr: tb.threshold, run: 0, wrong: 0,
+  points: 0, streak: 0, best: 0, ok: 0, total: 0, q: null, done: false, hint: false};
+
+/* ---------- Hilfen: Zahlen und Darstellung ---------- */
+const r6 = x => Math.round(x * 1e6) / 1e6;
+const fmt = x => String(r6(x)).replace('.', ',');
+const rnd = n => Math.floor(Math.random() * n);
+const pick = a => a[rnd(a.length)];
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// runde Zahl = eine Ziffer von 1 bis 9 mal Zehnerpotenz (z. B. 100, 40, 0,5, 2000)
+const isRound = x => { const s = Math.abs(r6(x)); if (!s) return false;
+  for (let k = -3; k <= 7; k++) { const m = s / 10 ** k; if (Math.abs(m - Math.round(m)) < 1e-9 && Math.round(m) >= 1 && Math.round(m) <= 9) return true; }
+  return false; };
+
+// Antwortmöglichkeiten: richtige Zahl + typische Fehler, genau 4 verschiedene
+function numOpts(ans, dist) {
+  const seen = new Set([r6(ans)]), out = [{html: fmt(ans), ok: true}];
+  const push = (v, msg) => { v = r6(v); if (!isFinite(v) || v <= 0 || seen.has(v) || out.length >= 4) return; seen.add(v); out.push({html: fmt(v), ok: false, msg}); };
+  dist.forEach(([v, m]) => push(v, m));
+  for (let k = 1; out.length < 4; k++) push(ans + k, 'Rechenfehler');
+  return shuffle(out);
+}
+function strOpts(correct, dist) {
+  const seen = new Set([correct]), out = [{html: correct, ok: true}];
+  dist.forEach(([s, m]) => { if (out.length < 4 && !seen.has(s)) { seen.add(s); out.push({html: s, ok: false, msg: m}); } });
+  return shuffle(out);
+}
+
+/* ---------- Aufgabentypen ---------- */
+// 1. Vorteilsrechnen in Schritten: Paar wählen -> Teilprodukt -> Endergebnis
+function gVorteil(tries = 0) {
+  const lv = S.level, pool = S.dec ? PAIRS[lv].concat(DECP) : PAIRS[lv];
+  const [p, q] = pick(pool), n = lv >= 4 && Math.random() < .5 ? 2 : 1, ex = [];
+  while (ex.length < n) ex.push(pick(extras(lv)));
+  const f = shuffle([p, q, ...ex]), pq = r6(p * q), ans = r6(f.reduce((a, b) => a * b, 1));
+  const rest = ex.map(fmt).join(` ${sym} `), corr = `${fmt(p)} ${sym} ${fmt(q)}`;
+  const pairs = [];
+  for (let i = 0; i < f.length; i++) for (let j = i + 1; j < f.length; j++) pairs.push([f[i], f[j]]);
+  // eindeutig: kein anderes Paar darf ebenfalls eine runde Zahl ergeben (sonst neu würfeln)
+  const wrongPairs = pairs.filter(([a, b]) => !((a === p && b === q) || (a === q && b === p)));
+  if ((wrongPairs.some(([a, b]) => isRound(a * b)) || new Set(f).size < f.length) && tries < 80) return gVorteil(tries + 1);
+  const others = shuffle(wrongPairs).slice(0, 3);
+  const s1 = {label: 'Zuerst', prompt: 'Schritt 1: Welche zwei Faktoren rechnest du zuerst? Ihr Produkt sollte eine runde Zahl sein.',
+    expr: `${f.map(fmt).join(` ${sym} `)} = ?`,
+    opts: strOpts(corr, others.map(([a, b]) => [`${fmt(a)} ${sym} ${fmt(b)}`, `${fmt(a)} · ${fmt(b)} ergibt keine runde Zahl`])),
+    expl: `${corr} = ${fmt(pq)} (rund).`, line: `${corr} zuerst`,
+    tip: 'Suche zwei Faktoren, deren Produkt eine runde Zahl ergibt (z. B. 4 · 25 = 100).'};
+  const s2 = {label: 'Teilprodukt', prompt: `Schritt 2: Berechne ${corr} = ?`, expr: `${corr} = ?`,
+    opts: numOpts(pq, [[pq * 10, 'Nullen-Fehler: eine Null zu viel'], [pq / 10, 'Nullen-Fehler: eine Null zu wenig'], [p + q, 'Addiert statt multipliziert']]),
+    expl: `${corr} = ${fmt(pq)}, eine glatte Zahl, mit der man weiterrechnet.`, line: `${corr} = ${fmt(pq)}`,
+    tip: 'Bei glatten Faktoren denkst du an die Ziffern (2 · 5 = 10) und hängst danach die Nullen bzw. das Komma an.'};
+  const s3 = {label: 'Ergebnis', prompt: `Schritt 3: Nun ${fmt(pq)} ${sym} ${rest} = ?`, expr: `${fmt(pq)} ${sym} ${rest} = ?`,
+    opts: numOpts(ans, [[ans * 10, 'Nullen-Fehler: eine Null zu viel'], [ans / 10, 'Nullen-Fehler: eine Null zu wenig'], [ans * 2, 'Ein Faktor wurde doppelt gezählt']]),
+    expl: `${fmt(pq)} ${sym} ${rest} = ${fmt(ans)}.`, line: `${fmt(pq)} ${sym} ${rest} = ${fmt(ans)}`,
+    tip: 'Rechne jetzt mit der glatten Zahl weiter. Das ist meist schnell.'};
+  const steps = n === 1 ? [s1, s2, s3] : [s1, s2, s3];
+  return {steps, tipAll: `Schritt 1: Zwei Faktoren mit runder Zahl als Produkt suchen (${corr} = ${fmt(pq)}). Schritt 2: Das Teilprodukt ausrechnen. Schritt 3: Mit dem Teilprodukt weiterrechnen (${fmt(pq)} ${sym} ${rest} = ${fmt(ans)}).`};
+}
+// 2. Assoziativgesetz: welche Klammerung ist am bequemsten?
+function gKlammer() {
+  const lv = S.level, pool = S.dec ? PAIRS[lv].concat(DECP) : PAIRS[lv];
+  let p, q, c, tries = 0;
+  do { [p, q] = pick(pool); c = pick(extras(lv)); tries++; } while ((isRound(p * c) || isRound(q * c)) && tries < 60);
+  const correct = `(${fmt(p)} ${sym} ${fmt(q)}) ${sym} ${fmt(c)}`;
+  return {
+    prompt: 'Welche Klammerung ist im Kopf am bequemsten? Alle Terme haben dasselben Ergebnis.',
+    expr: `${fmt(p)} ${sym} ${fmt(q)} ${sym} ${fmt(c)} = ?`,
+    opts: strOpts(correct, [
+      [`${fmt(p)} ${sym} (${fmt(q)} ${sym} ${fmt(c)})`, `${fmt(q)} · ${fmt(c)} ist keine runde Zahl`],
+      [`(${fmt(p)} ${sym} ${fmt(c)}) ${sym} ${fmt(q)}`, `${fmt(p)} · ${fmt(c)} ist keine runde Zahl`],
+      [`${fmt(q)} ${sym} (${fmt(p)} ${sym} ${fmt(c)})`, `Die Klammer nimmt die ungünstigste Rechnung`]
+    ]),
+    expl: `${fmt(p)} ${sym} ${fmt(q)} = ${fmt(p * q)} (rund). Dann ${fmt(p * q)} ${sym} ${fmt(c)} = ${fmt(p * q * c)}.`,
+    tip: 'Klammere zuerst die zwei Faktoren, deren Produkt eine runde Zahl ist.',
+    correctHtml: correct
+  };
+}
+// 3a. Kopfrechnen Multiplikation mit Stellenwert
+function gKopfMul() {
+  const D = [2, 3, 4, 5, 6, 7, 8, 9, 12, 15, 25, 35, 45], I = S.level <= 1 ? 1 : S.level <= 2 ? 2 : 3;
+  let x1 = pick(D) * 10 ** rnd(I + 1), x2 = pick(D) * 10 ** rnd(I + 1);
+  if (S.dec && Math.random() < .4) x1 = x1 / 10;
+  const ans = r6(x1 * x2);
+  if (ans > 1e6) return gKopfMul();
+  return {
+    prompt: 'Rechne geschickt im Kopf:',
+    expr: `${fmt(x1)} ${sym} ${fmt(x2)} = ?`,
+    opts: numOpts(ans, [[ans * 10, 'Nullen-Fehler: eine Null zu viel'], [ans / 10, 'Nullen-Fehler: eine Null zu wenig'], [ans * 100, 'Nullen-Fehler: zwei Nullen zu viel']]),
+    expl: `Zuerst nur mit den Ziffern rechnen, dann Nullen bzw. Komma anhängen: ${fmt(x1)} ${sym} ${fmt(x2)} = ${fmt(ans)}.`,
+    tip: 'Rechne erst nur mit den Ziffern ohne Nullen und Komma. Danach setzt du die Nullen an bzw. verschiebst das Komma.'
+  };
+}
+// 3b. Kopfrechnen Division mit Stellenwert
+function gKopfDiv() {
+  const lv = S.level, J = lv <= 2 ? [1] : lv <= 4 ? [1, 2] : [1, 2, 3];
+  const j = pick(J), d = pick([2, 3, 4, 5, 6, 7, 8, 9]), q = 2 + rnd(lv <= 2 ? 11 : 19);
+  if (S.dec && Math.random() < .35) {
+    const divisor = r6(d / 10), dividend = r6(q * divisor);
+    return {
+      prompt: 'Rechne geschickt im Kopf:',
+      expr: `${fmt(dividend)} : ${fmt(divisor)} = ?`,
+      opts: numOpts(q, [[q * 10, 'Komma-Fehler: Stelle verrutscht'], [q / 10, 'Komma-Fehler: Stelle verrutscht'], [q * d, 'Mit dem Divisor multipliziert statt dividiert']]),
+      expl: `Beide Zahlen mit 10 malnehmen: ${fmt(dividend * 10)} : ${d} = ${fmt(q)}.`,
+      tip: 'Verschiebe bei beiden Zahlen das Komma gleich weit, bis der Divisor eine ganze Zahl ist.'
+    };
+  }
+  const divisor = d * 10 ** j, dividend = q * divisor;
+  return {
+    prompt: 'Rechne geschickt im Kopf:',
+    expr: `${fmt(dividend)} : ${fmt(divisor)} = ?`,
+    opts: numOpts(q, [[q * 10, 'Nullen-Fehler: eine Null zu viel'], [q / 10, 'Nullen-Fehler: eine Null zu wenig'], [q * d, 'Mit dem Divisor multipliziert statt dividiert']]),
+    expl: `Beide Zahlen durch ${fmt(10 ** j)} teilen (je Null streichen): ${fmt(dividend / 10 ** j)} : ${d} = ${fmt(q)}.`,
+    tip: 'Streiche bei beiden Zahlen gleich viele Nullen. Der Rest ist eine kleine Division.'
+  };
+}
+// 4. Platzhalter x (Multiplikation bzw. Division)
+function gPlatz(isDiv) {
+  const lv = S.level, dec = S.dec;
+  const x0 = dec && Math.random() < .35 ? pick([0.5, 1.5, 2.5, 4.5]) : 2 + rnd(lv <= 1 ? 8 : 24);
+  const A = dec && Math.random() < .4 ? pick([0.5, 2.5]) : pick(lv <= 1 ? [2, 3, 4, 5, 6] : [2, 3, 4, 5, 6, 7, 8, 9, 12, 25]);
+  const qq = pick([2, 3, 4, 5, 6, 7, 8, 9, 10, 12]);
+  if (!isDiv) {
+    const p = r6(A * x0), s = Math.random() < .5;
+    return {
+      prompt: 'Welche Zahl gehört anstelle von x? Rechne im Kopf.',
+      expr: s ? `${fmt(A)} ${sym} x = ${fmt(p)}` : `x ${sym} ${fmt(A)} = ${fmt(p)}`,
+      opts: numOpts(x0, [[r6(p * A), 'Umkehrfehler: statt dividiert wurde multipliziert'], [x0 * 10, 'Nullen-Fehler: eine Null zu viel'], [x0 / 10, 'Nullen-Fehler: eine Null zu wenig'], [r6(x0 + A), 'Addiert statt dividiert']]),
+      expl: `Umkehraufgabe: x = ${fmt(p)} : ${fmt(A)} = ${fmt(x0)}. Probe: ${fmt(A)} ${sym} ${fmt(x0)} = ${fmt(p)}.`,
+      tip: 'Bei einer Malaufgabe mit x teilst du das Ergebnis durch den anderen Faktor.'
+    };
+  }
+  if (Math.random() < .5) {   // p : x = q  ->  x = p : q
+    const p = r6(qq * x0);
+    return {
+      prompt: 'Welche Zahl gehört anstelle von x? Rechne im Kopf.',
+      expr: `${fmt(p)} : x = ${fmt(qq)}`,
+      opts: numOpts(x0, [[r6(p * qq), 'Umkehrfehler: p · q statt p : q'], [x0 * 10, 'Nullen-Fehler'], [x0 / 10, 'Nullen-Fehler'], [r6(x0 + qq), 'Rechenfehler']]),
+      expl: `x steht im Nenner: ${fmt(p)} : x = ${fmt(qq)} heißt x = ${fmt(p)} : ${fmt(qq)} = ${fmt(x0)}. Probe: ${fmt(p)} : ${fmt(x0)} = ${fmt(qq)}.`,
+      tip: 'Steht x im Nenner, rechne die Division der beiden Zahlen aus, die du hast.'
+    };
+  }
+  const xv = r6(A * qq);   // x : A = q  ->  x = q · A
+  return {
+    prompt: 'Welche Zahl gehört anstelle von x? Rechne im Kopf.',
+    expr: `x : ${fmt(A)} = ${fmt(qq)}`,
+    opts: numOpts(xv, [[r6(qq / A), 'Umkehrfehler: durch A geteilt statt mit A malgenommen'], [xv * 10, 'Nullen-Fehler'], [xv / 10, 'Nullen-Fehler'], [r6(xv + A), 'Rechenfehler']]),
+    expl: `x : ${fmt(A)} = ${fmt(qq)} heißt x = ${fmt(qq)} ${sym} ${fmt(A)} = ${fmt(xv)}. Probe: ${fmt(xv)} : ${fmt(A)} = ${fmt(qq)}.`,
+    tip: 'Bei einer Divisionsaufgabe mit x rechnest du die Umkehrung: Quotient mal Divisor.'
+  };
+}
+
+/* ---------- Ablauf ---------- */
+const GEN = {vorteil: gVorteil, klammer: gKlammer, kopfmul: gKopfMul, platzmul: () => gPlatz(false), kopfdiv: gKopfDiv, platzdiv: () => gPlatz(true)};
+function gen() {
+  const pool = S.op === 'mul' ? MUL : S.op === 'div' ? DIV : MUL.concat(DIV);
+  const o = GEN[pick(pool)]();
+  if (!o.steps) {   // Einzelaufgabe als ein Schritt
+    const ok = o.correctHtml || o.opts.find(x => x.ok).html;
+    o.steps = [{label: 'Ergebnis', prompt: o.prompt, expr: o.expr, opts: o.opts, expl: o.expl, tip: o.tip, line: `${o.expr.replace(' = ?', '')} = ${ok}`}];
+    o.tipAll = o.tip;
+  }
+  o.summary = o.steps.map(s => s.expl).join(' ');
+  return o;
+}
+function drawLevels() {
+  $('manualBox').hidden = tb.mode !== 'manual';
+  $('lvls').innerHTML = LVNAME.map((n, i) => `<button type="button" class="chip chip--left${S.level === i + 1 ? ' is-active' : ''}" aria-pressed="${S.level === i + 1}" data-l="${i + 1}">Stufe ${i + 1}: ${n}</button>`).join('');
+  document.querySelectorAll('[data-op]').forEach(b => { b.classList.toggle('is-active', b.dataset.op === S.op); b.setAttribute('aria-pressed', b.dataset.op === S.op); });
+  $('dec').classList.toggle('is-active', S.dec); $('dec').setAttribute('aria-pressed', S.dec);
+}
+function stats() {
+  $('sP').textContent = S.points; $('sS').textContent = S.streak; $('sB').textContent = `(${S.best})`; $('sR').textContent = `${S.ok}/${S.total}`;
+  tb.setProgress(S.mode === 'adaptive' ? S.run : 0, S.mode === 'adaptive' ? `Richtig in Folge: ${S.run} von ${S.thr}` : '');
+}
+function renderStep() {
+  const q = S.q, st = q.steps[q.step];
+  $('prompt').textContent = st.prompt;
+  $('expr').innerHTML = st.expr;
+  $('opts').innerHTML = st.opts.map((o, i) => `<button type="button" class="option" data-i="${i}"><span class="k">${i + 1}</span>${o.html}</button>`).join('');
+  $('info').textContent = `Stufe ${S.level} · ${LVNAME[S.level - 1]}${S.dec ? ' · Dezimale Einheiten' : ''}${q.steps.length > 1 ? ` · Schritt ${q.step + 1} von ${q.steps.length}` : ''}`;
+}
+function addChain(st, revealed) {
+  $('chain').insertAdjacentHTML('beforeend', `<div class="chain-row"><b aria-hidden="true">✔</b><span>${st.label}:</span><span class="chain-expr">${st.line}${revealed ? ' <small>(Lösung gezeigt)</small>' : ''}</span></div>`);
+}
+function newQ() {
+  ui.keepScroll(() => ui.keepFocus(() => {
+    S.q = gen(); S.q.step = 0; S.q.errs = 0; S.done = false; S.hint = false;
+    $('chain').innerHTML = ''; $('fb').innerHTML = ''; $('hint').textContent = ''; $('next').disabled = true; $('tip').disabled = false;
+    renderStep(); drawLevels(); stats();
+  }));
+}
+function finish(q) {
+  S.done = true; S.total++;
+  const clean = q.errs === 0; let note = '';
+  if (clean) {
+    S.ok++; S.streak++; S.best = Math.max(S.best, S.streak); S.run++; S.wrong = 0;
+    S.points += 10 + Math.min(S.streak - 1, 5) * 2 - (S.hint ? 3 : 0);
+    if (S.mode === 'adaptive' && S.run >= S.thr && S.level < 6) { S.level++; S.run = 0; note = `Aufstieg: weiter mit Stufe ${S.level}.`; }
+  } else {
+    S.streak = 0; S.run = 0; S.wrong++; S.points += 3;
+    if (S.mode === 'adaptive' && S.wrong >= 2 && S.level > 1) { S.level--; S.wrong = 0; note = `Zwei Fehler in Folge: zurück zu Stufe ${S.level}.`; }
+  }
+  $('opts').innerHTML = ''; $('prompt').textContent = clean ? 'Geschafft!' : 'Geschafft, mit Fehlversuchen.';
+  $('fb').innerHTML = `<div class="feedback feedback--${clean ? 'ok' : 'hint'}"><p class="fb-title">${clean ? '✔ Richtig, ohne Fehler!' : 'Ergebnis richtig, aber mit Fehlversuchen.'}</p><p>${q.summary}</p>${note ? `<p class="fb-note">${note}</p>` : ''}</div>`;
+  $('next').disabled = false; $('next').focus(); drawLevels(); stats();
+}
+function answer(i) {
+  if (S.done || !S.q) return;
+  const q = S.q, st = q.steps[q.step], o = st.opts[i];
+  if (!o || o.dis) return;
+  ui.keepScroll(() => {
+    if (o.ok) {
+      addChain(st, false); $('hint').textContent = '';
+      q.step++;
+      if (q.step < q.steps.length) renderStep(); else finish(q);
+      return;
+    }
+    q.errs++; st.wrong = (st.wrong || 0) + 1; o.dis = true;
+    const b = $('opts').children[i]; b.disabled = true; b.classList.add('is-bad');
+    if (st.wrong >= 2) {   // nach zwei Fehlversuchen die Lösung zeigen und weitergehen
+      $('opts').children[st.opts.findIndex(x => x.ok)].classList.add('is-ok');
+      $('hint').className = 'hint is-bad';
+      $('hint').textContent = `Richtig ist ${st.opts.find(x => x.ok).html}. ${st.expl}`;
+      addChain(st, true); q.step++;
+      if (q.step < q.steps.length) renderStep(); else finish(q);
+    } else {
+      $('hint').className = 'hint is-bad';
+      $('hint').textContent = (o.msg ? `Denke an: ${o.msg}. ` : '') + 'Versuche es noch einmal.';
+    }
+  });
+}
+
+/* ---------- Ereignisse ---------- */
+$('opts').addEventListener('click', e => { const b = e.target.closest('.option'); if (b) answer(+b.dataset.i); });
+$('next').addEventListener('click', () => { if (S.done) newQ(); });
+$('tip').addEventListener('click', () => {
+  if (!S.q || S.done) return;
+  S.hint = true; $('hint').className = 'hint is-warn'; $('hint').textContent = 'Tipp: ' + (S.q.tipAll || S.q.steps[S.q.step].tip) + ' (kostet 3 Punkte)';
+});
+$('reset').addEventListener('click', () => { S.points = 0; S.streak = 0; S.best = 0; S.ok = 0; S.total = 0; stats(); });
+$('dec').addEventListener('click', () => { S.dec = !S.dec; newQ(); });
+document.querySelectorAll('[data-op]').forEach(b => b.addEventListener('click', () => { S.op = b.dataset.op; newQ(); }));
+$('lvls').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b) { S.level = +b.dataset.l; S.run = 0; newQ(); } });
+tb.addEventListener('modechange', e => { S.mode = e.detail.mode; S.run = 0; S.wrong = 0; if (S.mode === 'adaptive') S.level = 1; newQ(); });
+tb.addEventListener('thresholdchange', e => { S.thr = e.detail.value; S.run = Math.min(S.run, S.thr - 1); stats(); });
+document.addEventListener('keydown', e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || ui.isControl(e.target)) return;
+  if (/^[1-4]$/.test(e.key) && !S.done) { e.preventDefault(); answ
