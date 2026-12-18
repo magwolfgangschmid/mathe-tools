@@ -113,6 +113,10 @@
         <button class="chip chip--sm" type="button" data-level="4">4</button>
         <button class="chip chip--sm" type="button" data-level="5">5</button>
         <button class="chip chip--sm" type="button" data-level="6">6</button>
+        <button class="chip chip--sm" type="button" data-level="7">7</button>
+        <button class="chip chip--sm" type="button" data-level="8">8</button>
+        <button class="chip chip--sm" type="button" data-level="9">9</button>
+        <button class="chip chip--sm" type="button" data-level="10">10</button>
       </div>
 
       <!-- Statistik -->
@@ -247,12 +251,16 @@
       };
 
       const LEVELS = [
-        { maxInt: 12,  intStep: 5 },
-        { maxInt: 25,  intStep: 5 },
-        { maxInt: 60,  intStep: 10 },
-        { maxInt: 120, intStep: 10 },
-        { maxInt: 300, intStep: 50 },
-        { maxInt: 600, intStep: 50 }
+        { maxInt: 12,    intStep: 5 },
+        { maxInt: 25,    intStep: 5 },
+        { maxInt: 60,    intStep: 10 },
+        { maxInt: 120,   intStep: 10 },
+        { maxInt: 300,   intStep: 50 },
+        { maxInt: 600,   intStep: 50 },
+        { minInt: 1000,  maxInt: 9999,  digits: [4],         label: 'vierstellig' },
+        { minInt: 10000, maxInt: 99999, digits: [5],         label: 'fünfstellig' },
+        { digits: [2, 3, 4],            mixed: true,         label: 'gemischt (2–4 Stellen)' },
+        { digits: [2, 3, 4, 5],         mixed: true,         label: 'gemischt (2–5 Stellen)' }
       ];
 
       const state = {
@@ -271,6 +279,7 @@
         chosenProduct: null,
         chosenNotes: [],
         bonusDone: false,
+        step1BonusPoints: 0,
         helpOpen: false,
         countedThisTask: false,
         recentSignatures: []
@@ -347,13 +356,24 @@
         return randInt(12, 96) / 100;
       }
 
+      function randByDigits(d) {
+        const min = Math.pow(10, d - 1);
+        const max = Math.pow(10, d) - 1;
+        return randInt(min, max);
+      }
+
       function makeFactor(cfg) {
         if (state.decimalGt1 && state.decimalLt1) {
           return Math.random() < 0.5 ? makeDecimalGt1(cfg) : makeDecimalLt1();
         }
         if (state.decimalGt1) return makeDecimalGt1(cfg);
         if (state.decimalLt1) return makeDecimalLt1();
-        return randInt(Math.max(4, Math.floor(cfg.maxInt * 0.25)), cfg.maxInt);
+        if (cfg.digits && cfg.digits.length) {
+          const d = pick(cfg.digits);
+          return randByDigits(d);
+        }
+        const lo = cfg.minInt != null ? cfg.minInt : Math.max(4, Math.floor(cfg.maxInt * 0.25));
+        return randInt(lo, cfg.maxInt);
       }
 
       function buildOpposingRounding(factors, cfg) {
@@ -412,18 +432,90 @@
         return { rounded, notes };
       }
 
+      function buildAlternateOpposingRounding(factors, primaryRounded) {
+        const n = factors.length;
+        const alt = factors.map((f) => {
+          const step = stepForFactor(f);
+          const up = roundUp(f, step);
+          const down = roundDown(f, step);
+          return { f, step, up, down };
+        });
+
+        // Gegensinnige Richtungen bestimmen (auf/ab)
+        const dirs = factors.map((f, i) => {
+          const r = primaryRounded[i];
+          if (Math.abs(r - f) < 1e-9) return 0;
+          return r > f ? 1 : -1;
+        });
+
+        const candidate = factors.map((f, i) => {
+          const { up, down } = alt[i];
+          if (dirs[i] === 1 && down < f - 1e-9) return down;
+          if (dirs[i] === -1 && up > f + 1e-9) return up;
+          if (isAllowedException(f)) return f;
+          return dirs[i] === 1 ? up : down;
+        });
+
+        // Sicherstellen, dass gegensinnige Richtung erhalten bleibt und sich von primary unterscheidet
+        const diffDirs = candidate.map((r, i) => {
+          if (Math.abs(r - factors[i]) < 1e-9) return 0;
+          return r > factors[i] ? 1 : -1;
+        });
+        const sameAsPrimary = candidate.every((v, i) => Math.abs(v - primaryRounded[i]) < 1e-9);
+        if (!sameAsPrimary && diffDirs.some((d) => d > 0) && diffDirs.some((d) => d < 0)) {
+          return candidate;
+        }
+
+        // Fallback für 2 Faktoren: explizit [down0, up1] oder [up0, down1]
+        if (n === 2) {
+          const vA = [alt[0].down, alt[1].up];
+          const vB = [alt[0].up, alt[1].down];
+          const pickAlt = vA.every((v, i) => Math.abs(v - primaryRounded[i]) < 1e-9) ? vB : vA;
+          if (!pickAlt.every((v, i) => Math.abs(v - primaryRounded[i]) < 1e-9)) return pickAlt;
+        }
+        return null;
+      }
+
       function buildStep1Options(factors, correctRounded, cfg) {
-        const correctLabel = correctRounded.map(fmt).join(' · ');
+        const altRounded = buildAlternateOpposingRounding(factors, correctRounded);
+        const primaryLabel = correctRounded.map(fmt).join(' · ');
+        const altLabel = altRounded ? altRounded.map(fmt).join(' · ') : null;
+
         const sameUp = factors.map((f) => fmt(roundUp(f, stepForFactor(f)))).join(' · ');
         const sameDown = factors.map((f) => fmt(roundDown(f, stepForFactor(f)))).join(' · ');
         const shifted = factors.map((_, i) => fmt(i === 0 ? correctRounded[i] * 10 : correctRounded[i])).join(' · ');
+        const doubleFactor = correctRounded.map((v, i) => fmt(i === factors.length - 1 ? v * 2 : v)).join(' · ');
 
         const candidates = [
-          { label: correctLabel, rounded: correctRounded.slice(), ok: true, reason: 'Gegensinnig gerundet – die Rundungsfehler gleichen sich teilweise aus.' },
-          { label: sameUp, rounded: null, ok: false, reason: 'Alle/beide Faktoren wurden aufgerundet – kein Ausgleich.' },
-          { label: sameDown, rounded: null, ok: false, reason: 'Alle/beide Faktoren wurden abgerundet – kein Ausgleich.' },
-          { label: shifted, rounded: null, ok: false, reason: 'Komma- oder Stellenwertfehler beim Runden.' }
+          {
+            label: primaryLabel,
+            rounded: correctRounded.slice(),
+            ok: true,
+            isAltValid: false,
+            otherLabel: altLabel,
+            reason: altLabel
+              ? `Gegensinnig gerundet! Auch möglich wäre: ${altLabel}.`
+              : 'Gegensinnig gerundet – die Rundungsfehler gleichen sich teilweise aus.'
+          }
         ];
+
+        if (altRounded && altLabel !== primaryLabel) {
+          candidates.push({
+            label: altLabel,
+            rounded: altRounded.slice(),
+            ok: true,
+            isAltValid: true,
+            otherLabel: primaryLabel,
+            reason: `Ebenfalls gültige gegensinnige Rundung (+5 Pluspunkte)! Andere Möglichkeit war: ${primaryLabel}.`
+          });
+        }
+
+        candidates.push(
+          { label: sameUp, rounded: null, ok: false, isAltValid: false, reason: 'Alle/beide Faktoren wurden aufgerundet – kein Ausgleich.' },
+          { label: sameDown, rounded: null, ok: false, isAltValid: false, reason: 'Alle/beide Faktoren wurden abgerundet – kein Ausgleich.' },
+          { label: shifted, rounded: null, ok: false, isAltValid: false, reason: 'Komma- oder Stellenwertfehler beim Runden.' },
+          { label: doubleFactor, rounded: null, ok: false, isAltValid: false, reason: 'Unpassende Rundung.' }
+        );
 
         const seen = new Set();
         const unique = [];
@@ -431,15 +523,21 @@
           if (!seen.has(c.label)) {
             seen.add(c.label);
             unique.push(c);
-          } else {
-            const alt = correctRounded.map((v, i) => fmt(i === factors.length - 1 ? v * 2 : v)).join(' · ');
-            if (!seen.has(alt)) {
-              seen.add(alt);
-              unique.push({ label: alt, rounded: null, ok: false, reason: 'Unpassende Rundung.' });
-            }
           }
         }
-        return shuffle(unique.slice(0, 4));
+
+        // Sicherstellen, dass genau 5 Felder entstehen
+        let guard = 1;
+        while (unique.length < 5) {
+          const extra = correctRounded.map((v, i) => fmt(i === 0 ? v + stepForFactor(factors[0]) * guard : v)).join(' · ');
+          if (!seen.has(extra)) {
+            seen.add(extra);
+            unique.push({ label: extra, rounded: null, ok: false, isAltValid: false, reason: 'Unpassende Rundung.' });
+          }
+          guard++;
+        }
+
+        return shuffle(unique.slice(0, 5));
       }
 
       function buildStep2Options(rounded, exactProduct) {
@@ -475,6 +573,10 @@
 
         for (let attempt = 0; attempt < 400; attempt++) {
           const factors = Array.from({ length: state.factorCount }, () => makeFactor(cfg));
+          if (cfg.mixed && !state.decimalGt1 && !state.decimalLt1 && state.factorCount >= 2) {
+            const digitCounts = new Set(factors.map((f) => String(Math.floor(f)).length));
+            if (digitCounts.size < 2) continue;
+          }
           const res = buildOpposingRounding(factors, cfg);
           if (!res) continue;
 
@@ -527,6 +629,7 @@
         state.chosenProduct = null;
         state.chosenNotes = [];
         state.bonusDone = false;
+        state.step1BonusPoints = 0;
         state.countedThisTask = false;
 
         $('feedbackArea').innerHTML = '';
@@ -609,7 +712,7 @@
         $('manualProdArea').hidden = !(!isQuiz && state.step === 2);
 
         if (isQuiz && state.step === 1) {
-          $('step1Prompt').textContent = 'Welche gegensinnige Rundung passt am besten?';
+          $('step1Prompt').textContent = 'Wähle eine gegensinnige Rundung (beide Möglichkeiten sind gültig – die andere Variante bringt +5 Pluspunkte).';
           const box = $('step1Options');
           box.innerHTML = '';
           t.step1Options.forEach((opt, i) => {
@@ -657,8 +760,16 @@
           buttons[index].classList.add('is-ok');
           state.chosenRounded = opt.rounded.slice();
           state.chosenNotes = state.task.notes.slice();
+          if (opt.isAltValid) {
+            state.step1BonusPoints = 5;
+            state.points += 5;
+            updateStats();
+            state.chosenNotes.unshift(`Pluspunkte: Zweite gültige Rundung gewählt (+5 Punkte). Andere Möglichkeit: ${opt.otherLabel}.`);
+          } else if (opt.otherLabel) {
+            state.chosenNotes.unshift(`Hinweis: Andere gültige gegensinnige Rundung wäre ${opt.otherLabel} (bei Wahl dieser Variante gäbe es +5 Pluspunkte).`);
+          }
           state.step = 2;
-          $('feedbackArea').innerHTML = `<div class="feedback feedback--ok"><div class="fb-title">Gut gerundet!</div><div class="fb-note">${opt.reason}</div></div>`;
+          $('feedbackArea').innerHTML = `<div class="feedback feedback--ok"><div class="fb-title">${opt.isAltValid ? 'Gut gerundet (+5 Pluspunkte)!' : 'Gut gerundet!'}</div><div class="fb-note">${opt.reason}</div></div>`;
           render();
         } else {
           buttons[index].classList.add('is-bad');
@@ -764,7 +875,7 @@
             state.correct += 1;
             state.streak += 1;
             state.points += 10 * state.level;
-            if (state.streak % 3 === 0 && state.level < 6) state.level += 1;
+            if (state.streak % 3 === 0 && state.level < 10) state.level += 1;
           } else {
             state.streak = 0;
             if (state.level > 1 && state.total % 4 === 0) state.level -= 1;
@@ -852,7 +963,7 @@
 
       document.addEventListener('mode-change', (e) => {
         const lvl = Number(e?.detail?.level || e?.detail?.mode);
-        if (lvl >= 1 && lvl <= 6) {
+        if (lvl >= 1 && lvl <= 10) {
           keepScroll(() => { state.level = lvl; startNewTask(); });
         }
       });
@@ -878,7 +989,7 @@
           }
           return;
         }
-        if (['1', '2', '3', '4'].includes(e.key) && !isControl(target)) {
+        if (['1', '2', '3', '4', '5'].includes(e.key) && !isControl(target)) {
           const idx = Number(e.key) - 1;
           if (state.mode === 'quiz' && state.step === 1) {
             const btns = $('step1Options').querySelectorAll('button');
