@@ -60,6 +60,28 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Explizite Light-Klasse (für sauberen 3-Theme-Zyklus) */
+:root.light {
+  --bg: #f6f5ee;
+  --grid: #d3dcec;
+  --card: #ffffff;
+  --ink: #1b2a4a;
+  --mute: #5a6785;
+  --line: #c9d2e3;
+  --soft: #e9edf6;
+
+  --acc: #2447c5;
+  --acc-fg: #ffffff;
+
+  --ok: #17803d;   --ok-bg: #dcf5e3;
+  --bad: #b42318;  --bad-bg: #fde4e1;
+  --warn: #b45309; --warn-bg: #fdf0d5;
+
+  --pro: #d5dae3;
+  --pro-on: #475569;
+  --pro-on-fg: #ffffff;
+}
+
 /* Dark-Mode: dunkelgrün, gelber Akzent (Klasse "dark" am <html>) */
 :root.dark {
   --bg: #1d2a26;
@@ -373,6 +395,9 @@ app-header {
 }
 .portal-btn:hover { border-color: var(--acc); }
 .portal-btn svg { flex: none; }
+.portal-theme { gap: .35rem; padding-inline: .65rem; }
+.portal-theme-label { font-size: .78rem; font-weight: 700; line-height: 1; }
+@media (max-width: 539px) { .portal-theme-label { display: none; } }
 
 /* Auf schmalen Displays nur der Pfeil */
 @media (max-width: 479px) { .portal-back-label { display: none; } }
