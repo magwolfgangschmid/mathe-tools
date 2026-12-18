@@ -6,7 +6,7 @@
    <link rel="stylesheet" href="../../shared/style.css">
 
    Inhalt
-   1. Design-Tokens (Light / Dark)
+   1. Design-Tokens (Light / Dark / Teal)
    2. Reset & Typografie
    3. Layout
    4. Karten
@@ -78,6 +78,29 @@
   --warn: #f5b942; --warn-bg: #4a3a14;
 
   --pro: #3a4a52;
+}
+
+/* 3. Farbschema (Klasse "teal" oder "sepia" am <html>): helles Mint/Grau-Weiß mit dunklem Petrol/Teal */
+:root.teal,
+:root.sepia {
+  --bg: #eef3f2;          /* sanftes Hellgrau-Mint */
+  --grid: #d4e0de;        /* dezente Rasterlinien */
+  --card: #ffffff;        /* reine weiße Karten */
+  --ink: #12262b;         /* tiefe Dunkel-Petrol-Schrift */
+  --mute: #52686d;        /* gedämpfter Nebentext */
+  --line: #c6d3d0;        /* klare Rahmenlinien */
+  --soft: #e3ecea;        /* helle Petrol-Fläche (Info-Pill / Hinweise) */
+
+  --acc: #0b5c61;         /* tiefes Petrol/Teal für aktive Buttons & Fokus */
+  --acc-fg: #ffffff;      /* weiße Schrift auf Petrol */
+
+  --ok: #157347;   --ok-bg: #d7f2e3;
+  --bad: #b42318;  --bad-bg: #fde4e1;
+  --warn: #9a5b13; --warn-bg: #fcefd9;
+
+  --pro: #d2dddb;
+  --pro-on: #2f4f53;
+  --pro-on-fg: #ffffff;
 }
 
 
@@ -452,8 +475,27 @@ app-mode-toolbar { display: grid; gap: .75rem; }
 /* ---------- 19. Additions-/Subtraktions-App ---------- */
 
 /* Schalterzeile: eine Zeile, waagerecht scrollbar, weicher Rand (MathPortal.ui.fade) */
-.switch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
-.switch-grid .chip { width: 100%; white-space: nowrap; }
+.switch-grid {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: .5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent 100%);
+}
+.switch-grid::-webkit-scrollbar { display: none; }
+.switch-grid .chip {
+  flex: 0 0 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+.chip--truncate {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 p[data-ref="info"]:empty { display: none; }
 
 .chip--sm { min-height: 2rem; min-width: 0; padding: .2rem .65rem; font-size: .8rem; white-space: nowrap; }
