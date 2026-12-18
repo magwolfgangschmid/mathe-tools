@@ -18,7 +18,7 @@
       border-radius: 12px;
       padding: 0.75rem 1rem;
       margin: 0.5rem 0;
-      font-size: 1.05rem;
+      font-size: 1.1rem;
       line-height: 1.5;
     }
     .step-box .label {
@@ -45,7 +45,9 @@
       border-radius: 0 8px 8px 0;
       font-size: 1.05rem;
     }
-    .guide details { margin-top: 0.5rem; }
+    .guide details {
+      margin-top: 0.5rem;
+    }
     .guide summary {
       cursor: pointer;
       font-weight: 600;
@@ -58,45 +60,17 @@
       border-radius: 10px;
       background: var(--surface-1, #fff);
     }
-    .bonus-box .options { margin-top: 0.5rem; }
-    .stats { display: flex; gap: 0.75rem; flex-wrap: wrap; }
-    .compact-options .option { padding: 0.45rem 0.75rem; font-size: 0.95rem; }
-    .round-inputs {
+    .bonus-box .options {
+      margin-top: 0.5rem;
+    }
+    .stats {
       display: flex;
       gap: 0.75rem;
       flex-wrap: wrap;
-      align-items: flex-end;
-      margin: 0.5rem 0;
     }
-    .round-inputs .field {
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-    }
-    .round-inputs .field label {
-      font-size: 0.85rem;
-      color: var(--text-muted, #555);
-      font-weight: 600;
-    }
-    .round-inputs .input {
-      width: 6.5em;
-      font-size: 1.1rem;
-      text-align: right;
-    }
-    .hint-line {
-      font-size: 0.9rem;
-      color: var(--text-muted, #555);
-      margin: 0.25rem 0;
-    }
-    .hint-warn {
-      color: #b45309;
-      font-weight: 600;
-    }
-    .manual-actions {
-      display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-      margin-top: 0.5rem;
+    .compact-options .option {
+      padding: 0.45rem 0.75rem;
+      font-size: 0.95rem;
     }
   </style>
 </head>
@@ -116,10 +90,6 @@
         <button id="factorBtn2" class="chip is-active" type="button">2 Faktoren</button>
         <button id="factorBtn3" class="chip" type="button">3 Faktoren</button>
         <button id="factorBtn4" class="chip" type="button">4 Faktoren</button>
-      </div>
-      <div class="row" style="gap:0.5rem;flex-wrap:wrap;">
-        <button id="modeQuizBtn" class="chip is-active" type="button">Auswahl-Modus</button>
-        <button id="modeManualBtn" class="chip" type="button">Selbst runden &amp; rechnen</button>
       </div>
 
       <!-- Fortschritt -->
@@ -141,40 +111,16 @@
       </div>
       <div id="helpArea" class="guide" style="display:none;"></div>
 
-      <!-- Quiz: Schritt 1 -->
+      <!-- Schritt 1 -->
       <div id="step1Area" class="stack">
         <div class="step-box" id="step1Prompt"></div>
         <div class="options" id="step1Options"></div>
       </div>
 
-      <!-- Quiz: Schritt 2 -->
+      <!-- Schritt 2 -->
       <div id="step2Area" class="stack" style="display:none;">
         <div class="step-box" id="step2Prompt"></div>
         <div class="options" id="step2Options"></div>
-      </div>
-
-      <!-- Manual: Rundungen -->
-      <div id="manualRoundArea" class="stack" style="display:none;">
-        <div class="step-box" id="manualRoundPrompt"></div>
-        <div class="round-inputs" id="manualRoundInputs"></div>
-        <div id="manualRoundHints"></div>
-        <div class="manual-actions">
-          <button id="manualCheckBtn" class="btn btn-primary" type="button">Rundungen prüfen (Enter)</button>
-        </div>
-      </div>
-
-      <!-- Manual: Produkt -->
-      <div id="manualProdArea" class="stack" style="display:none;">
-        <div class="step-box" id="manualProdPrompt"></div>
-        <div class="round-inputs">
-          <div class="field">
-            <label for="manualProdInput">Gerundetes Produkt</label>
-            <input id="manualProdInput" class="input answer" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 1200">
-          </div>
-        </div>
-        <div class="manual-actions">
-          <button id="manualProdCheckBtn" class="btn btn-primary" type="button">Produkt prüfen (Enter)</button>
-        </div>
       </div>
 
       <!-- Feedback / Schritt 3 -->
@@ -197,23 +143,20 @@
       const ui = M.ui || {};
       const keepScroll = ui.keepScroll || function(){};
       const keepFocus = ui.keepFocus || function(){};
-      const isControl = ui.isControl || function(el){
-        return el && (el.tagName === 'BUTTON' || el.tagName === 'A' || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
-      };
+      const isControl = ui.isControl || function(el){ return el && (el.tagName === 'BUTTON' || el.tagName === 'A' || el.tagName === 'INPUT'); };
 
       // ==== State ====
       const state = {
         decimalGt1: false,
         decimalLt1: false,
         factorCount: 2,
-        mode: 'quiz',        // 'quiz' | 'manual'
         level: 1,            // 1..6
         points: 0,
         streak: 0,
         correct: 0,
         total: 0,
-        task: null,
-        step: 1,             // 1 = runden, 2 = produkt, 3 = feedback
+        task: null,          // { factors:[], rounded:[], exactProduct, roundedProduct, direction:'over'|'under'|'equal' }
+        step: 1,             // 1, 2, 3
         bonusDone: false,
         bonusAvailable: false,
         bonusCorrect: false,
@@ -230,15 +173,6 @@
       const step2Area = $('step2Area');
       const step2Prompt = $('step2Prompt');
       const step2Options = $('step2Options');
-      const manualRoundArea = $('manualRoundArea');
-      const manualRoundPrompt = $('manualRoundPrompt');
-      const manualRoundInputs = $('manualRoundInputs');
-      const manualRoundHints = $('manualRoundHints');
-      const manualCheckBtn = $('manualCheckBtn');
-      const manualProdArea = $('manualProdArea');
-      const manualProdPrompt = $('manualProdPrompt');
-      const manualProdInput = $('manualProdInput');
-      const manualProdCheckBtn = $('manualProdCheckBtn');
       const feedbackArea = $('feedbackArea');
       const bonusArea = $('bonusArea');
       const nextBtn = $('nextBtn');
@@ -247,25 +181,23 @@
 
       // ==== Helpers ====
       function fmt(n) {
-        if (typeof n !== 'number' || !isFinite(n)) return String(n);
+        // Deutsche Kommadarstellung
+        if (typeof n !== 'number') return String(n);
         if (Number.isInteger(n)) return n.toString();
         return n.toFixed(4).replace(/\.?0+$/, '').replace('.', ',');
       }
 
       function fmtSmart(n) {
+        // Für exakte Produkte ggf. mehr Stellen
         if (Number.isInteger(n)) return n.toString();
-        return n.toFixed(6).replace(/\.?0+$/, '').replace('.', ',');
-      }
-
-      function parseInput(str) {
-        if (str == null) return NaN;
-        let s = String(str).trim().replace(/\s+/g, '').replace(',', '.');
-        if (!/^-?\d+(\.\d+)?$/.test(s)) return NaN;
-        return parseFloat(s);
+        const s = n.toFixed(6).replace(/\.?0+$/, '').replace('.', ',');
+        return s;
       }
 
       function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+
       function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
       function shuffle(a) {
         for (let i = a.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
@@ -274,79 +206,69 @@
         return a;
       }
 
-      function roundUpTo(n, step) {
-        if (step <= 0) return Math.ceil(n);
-        const q = n / step;
-        return Math.ceil(q - 1e-12) * step;
+      // Rundungshilfe: auf/ab
+      function roundUp(n, decimals) {
+        const f = Math.pow(10, decimals);
+        return Math.ceil(n * f) / f;
       }
-      function roundDownTo(n, step) {
-        if (step <= 0) return Math.floor(n);
-        const q = n / step;
-        return Math.floor(q + 1e-12) * step;
-      }
-      function roundNearestTo(n, step) {
-        if (step <= 0) return Math.round(n);
-        return Math.round(n / step) * step;
+      function roundDown(n, decimals) {
+        const f = Math.pow(10, decimals);
+        return Math.floor(n * f) / f;
       }
 
       // ==== Stufen-Konfiguration ====
+      // level 1..6: steigende Größenordnungen und Rundungstiefen
       const LEVELS = [
-        { maxBase: 10,  roundStep: 1,  maxDecimals: 1 },
-        { maxBase: 20,  roundStep: 1,  maxDecimals: 1 },
-        { maxBase: 50,  roundStep: 5,  maxDecimals: 1 },
-        { maxBase: 100, roundStep: 10, maxDecimals: 2 },
-        { maxBase: 200, roundStep: 10, maxDecimals: 2 },
-        { maxBase: 500, roundStep: 50, maxDecimals: 2 }
+        { maxBase: 10,  roundStep: 1,  decimals: 0 },  // Stufe 1
+        { maxBase: 20,  roundStep: 1,  decimals: 0 },  // Stufe 2
+        { maxBase: 50,  roundStep: 5,  decimals: 0 },  // Stufe 3
+        { maxBase: 100, roundStep: 10, decimals: 0 },  // Stufe 4
+        { maxBase: 200, roundStep: 10, decimals: 0 },  // Stufe 5
+        { maxBase: 500, roundStep: 50, decimals: 0 }   // Stufe 6
       ];
-
-      // ==== Ausnahmefaktor: 10^k oder 5·10^k (Mantissen-Normalisierung) ====
-      // Liefert { isException: bool, mantissa: number }
-      function checkException(factor) {
-        if (!isFinite(factor) || factor === 0) return { isException: false, mantissa: NaN };
-        const abs = Math.abs(factor);
-        const exp = Math.floor(Math.log10(abs));
-        const mantissaRaw = abs / Math.pow(10, exp);
-        // Runde auf 2 Nachkommastellen, um Rundungsfehler zu eliminieren
-        const mantissa = Math.round(mantissaRaw * 100) / 100;
-        const isException = (mantissa === 1 || mantissa === 5);
-        return { isException, mantissa, exp };
-      }
 
       // ==== Aufgaben-Generierung ====
       function generateTask() {
         const cfg = LEVELS[Math.min(state.level - 1, LEVELS.length - 1)];
+        const useGt1 = state.decimalGt1;
+        const useLt1 = state.decimalLt1;
         const nFactors = state.factorCount;
 
         let attempts = 0;
-        while (attempts < 400) {
+        while (attempts < 200) {
           attempts++;
           const factors = [];
           for (let i = 0; i < nFactors; i++) {
             let f;
-            if (state.decimalGt1 && state.decimalLt1) {
+            if (useGt1 && useLt1) {
+              // Mischung
               if (Math.random() < 0.5) f = makeDecimalGt1(cfg);
               else f = makeDecimalLt1(cfg);
-            } else if (state.decimalGt1) {
+            } else if (useGt1) {
               f = makeDecimalGt1(cfg);
-            } else if (state.decimalLt1) {
+            } else if (useLt1) {
               f = makeDecimalLt1(cfg);
             } else {
               f = randInt(2, cfg.maxBase);
             }
             factors.push(f);
           }
+          // Prüfen: sinnvolle Aufgabe (nicht zu trivial, kein Faktor 0/1)
+          if (factors.some(f => f <= 1 && !useLt1)) continue;
           if (factors.some(f => f <= 0)) continue;
-          if (!state.decimalLt1 && factors.some(f => f <= 1)) continue;
 
-          // Rundung bestimmen
-          const roundInfo = chooseRounded(factors, cfg);
-          if (!roundInfo) continue;
+          // Rundung bestimmen: gegensinnig
+          const rounded = chooseRounded(factors, cfg);
+          if (!rounded) continue;
 
           const exactProduct = factors.reduce((a, b) => a * b, 1);
-          const roundedProduct = roundInfo.rounded.reduce((a, b) => a * b, 1);
-          const relDiff = Math.abs(roundedProduct - exactProduct) / Math.max(Math.abs(exactProduct), 1e-9);
-          if (relDiff < 0.01) continue; // zu uninteressant
+          const roundedProduct = rounded.reduce((a, b) => a * b, 1);
 
+          // Vermeide exakte Gleichheit (dann wäre Bonus "genau gleich" immer)
+          const relDiff = Math.abs(roundedProduct - exactProduct) / exactProduct;
+          if (relDiff < 0.005) continue; // zu nah -> uninteressant
+
+          // Bestimme Richtung
           let direction = 'equal';
           if (roundedProduct > exactProduct * 1.02) direction = 'over';
           else if (roundedProduct < exactProduct * 0.98) direction = 'under';
@@ -354,9 +276,7 @@
 
           return {
             factors,
-            rounded: roundInfo.rounded,
-            roundedChanged: roundInfo.changed, // bool array: wurde Faktor gerundet (oder ist zulässig unverändert)
-            exceptionFlags: roundInfo.exceptionFlags, // bool array: gültiger Ausnahmefaktor unverändert
+            rounded,
             exactProduct,
             roundedProduct,
             direction,
@@ -371,8 +291,6 @@
         return {
           factors,
           rounded,
-          roundedChanged: [true, true],
-          exceptionFlags: [false, false],
           exactProduct,
           roundedProduct,
           direction: roundedProduct > exactProduct ? 'over' : 'under',
@@ -381,146 +299,539 @@
       }
 
       function makeDecimalGt1(cfg) {
-        if (Math.random() < 0.35) return randInt(2, cfg.maxBase);
+        // z.B. 1,8 · 490 -> Zahl > 1 mit einer Dezimalstelle
         const whole = randInt(1, 9);
         const dec = randInt(1, 9);
-        return Math.round((whole + dec / 10) * 10) / 10;
+        const base = whole + dec / 10;
+        // Manchmal mit größerem zweiten Faktor kombinieren? Nein, jeder Faktor einzeln.
+        // Für Abwechslung: manchmal ganze Zahl > 1
+        if (Math.random() < 0.3) return randInt(2, cfg.maxBase);
+        return Math.round(base * 10) / 10;
       }
 
       function makeDecimalLt1(cfg) {
+        // z.B. 0,48 · 620
         const dec = randInt(1, 99);
-        // Manchmal dezimale Einheit/5er, um Ausnahme zu erzeugen
-        if (Math.random() < 0.15) {
-          return pick([0.01, 0.05, 0.1, 0.25, 0.5]);
-        }
         return Math.round(dec) / 100;
       }
 
-      // Gegensinniges Runden mit Ausnahme-Regel
       function chooseRounded(factors, cfg) {
+        // Gegensinnig: mindestens ein Faktor auf, einer ab (bei 2 Faktoren genau einer auf, einer ab)
+        // Bei 3-4 Faktoren: mindestens zwei gegensinnig
         const n = factors.length;
-        const step = cfg.roundStep;
-        const rounded = new Array(n).fill(null);
-        const changed = new Array(n).fill(false);
-        const exceptionFlags = new Array(n).fill(false);
-
-        // Erst prüfen, welche Faktoren gültige Ausnahmen sind
-        const exceptionIdx = [];
-        for (let i = 0; i < n; i++) {
-          if (checkException(factors[i]).isException) exceptionIdx.push(i);
-        }
+        const rounded = [];
+        const dirs = []; // +1 = auf, -1 = ab
 
         if (n === 2) {
-          // Mindestens ein auf, ein ab -> Gegensinnig
-          // Falls einer der Faktoren Ausnahme ist, darf er unverändert bleiben.
-          let upIdx, downIdx;
-          // Wähle, welcher auf- und welcher abgerundet wird
-          if (Math.random() < 0.5) { upIdx = 0; downIdx = 1; }
-          else { upIdx = 1; downIdx = 0; }
-
-          // Prüfe, ob Ausnahme-Faktor unverändert bleiben kann
-          // Wenn ja, wird der andere Faktor "neutral" gerundet (auf oder ab, je nachdem)
-          let allowExceptionUnchanged = false;
-          if (exceptionIdx.length >= 1) {
-            // Wenn genau einer der Faktoren Ausnahme ist, darf dieser unverändert bleiben
-            allowExceptionUnchanged = true;
-          }
-
-          if (allowExceptionUnchanged) {
-            // Bestimme: welcher Index bleibt unverändert?
-            let exIdx, otherIdx;
-            if (exceptionIdx.length === 1) { exIdx = exceptionIdx[0]; otherIdx = 1 - exIdx; }
-            else { exIdx = Math.random() < 0.5 ? 0 : 1; otherIdx = 1 - exIdx; }
-
-            // Ex-Faktor unverändert
-            rounded[exIdx] = factors[exIdx];
-            changed[exIdx] = false;
-            exceptionFlags[exIdx] = true;
-
-            // Anderer Faktor: gegensinnig runden, d.h. auf- oder abrunden, je nachdem ob > oder <
-            // Damit Ausgleich stattfindet, runden wir "gegensinnig zur Ausnahme-Richtung".
-            // Aber die Ausnahme ist unverändert -> Richtung ist 0.
-            // Wir runden den anderen Faktor so, dass er sich vom Original wegbewegt.
-            const rUp = roundUpTo(factors[otherIdx], step);
-            const rDown = roundDownTo(factors[otherIdx], step);
-            // Wähle die Richtung, die vom Original wegführt
-            // Wenn wir aufrunden: rUp >= original; abrunden: rDown <= original
-            // Damit ein Ausgleich entsteht, nehmen wir die Richtung, die zur Ausnahme "passt":
-            // Ausnahme unverändert -> wir runden den anderen Faktor auf oder ab (je nachdem, was näher ist)
-            // Da wir gegensinnig haben wollen, aber die Ausnahme neutral ist, müssen wir den anderen
-            // Faktor entweder auf- oder abrunden. Wähle zufällig, aber stelle sicher, dass sich etwas ändert.
-            let chosen;
-            if (Math.random() < 0.5 && rUp > factors[otherIdx]) chosen = rUp;
-            else if (rDown < factors[otherIdx]) chosen = rDown;
-            else if (rUp > factors[otherIdx]) chosen = rUp;
-            else if (rDown < factors[otherIdx]) chosen = rDown;
-            else return null;
-            rounded[otherIdx] = chosen;
-            changed[otherIdx] = true;
-            return { rounded, changed, exceptionFlags };
-          }
-
-          // Standard: echter gegensinniger Ausgleich (kein Ausnahmefaktor unverändert)
-          // Beide Faktoren werden geändert, einer auf, einer ab.
-          const rUp = roundUpTo(factors[upIdx], step);
-          const rDown = roundDownTo(factors[downIdx], step);
+          // Genau gegensinnig
+          const upIdx = Math.random() < 0.5 ? 0 : 1;
+          const downIdx = 1 - upIdx;
+          const rUp = roundToStep(factors[upIdx], cfg.roundStep, true);
+          const rDown = roundToStep(factors[downIdx], cfg.roundStep, false);
+          rounded[upIdx] = rUp;
+          rounded[downIdx] = rDown;
+          // Prüfen: tatsächlich auf/ab?
+          if (rUp <= factors[upIdx] || rDown >= factors[downIdx]) return null;
+          return rounded;
+        } else {
+          // 3 oder 4 Faktoren: mindestens zwei gegensinnig
+          // Wähle zwei Indizes für gegensinnig, Rest neutral (nächste Rundung)
+          const idxs = shuffle([...Array(n).keys()]);
+          const upIdx = idxs[0];
+          const downIdx = idxs[1];
+          const rUp = roundToStep(factors[upIdx], cfg.roundStep, true);
+          const rDown = roundToStep(factors[downIdx], cfg.roundStep, false);
           if (rUp <= factors[upIdx] || rDown >= factors[downIdx]) return null;
           rounded[upIdx] = rUp;
           rounded[downIdx] = rDown;
-          changed[upIdx] = true;
-          changed[downIdx] = true;
-          return { rounded, changed, exceptionFlags };
+          // Rest: normale Rundung (nächste)
+          for (let i = 2; i < n; i++) {
+            const idx = idxs[i];
+            rounded[idx] = roundToStep(factors[idx], cfg.roundStep, null);
+          }
+          return rounded;
+        }
+      }
+
+      function roundToStep(val, step, up) {
+        // step z.B. 10, 5, 1
+        if (step <= 1) {
+          if (up === true) return Math.ceil(val);
+          if (up === false) return Math.floor(val);
+          return Math.round(val);
+        }
+        const divided = val / step;
+        let rounded;
+        if (up === true) rounded = Math.ceil(divided);
+        else if (up === false) rounded = Math.floor(divided);
+        else rounded = Math.round(divided);
+        return rounded * step;
+      }
+
+      // ==== UI Rendering ====
+      function renderStats() {
+        $('statPoints').textContent = state.points;
+        $('statStreak').textContent = state.streak;
+        $('statLevel').textContent = state.level;
+        $('statRatio').textContent = state.correct + '/' + state.total;
+      }
+
+      function renderTask() {
+        const t = state.task;
+        if (!t) return;
+        taskLine.textContent = t.factors.map(f => fmt(f)).join(' · ');
+      }
+
+      function renderStep1() {
+        const t = state.task;
+        step1Area.style.display = '';
+        step2Area.style.display = 'none';
+        feedbackArea.innerHTML = '';
+        bonusArea.style.display = 'none';
+        nextBtn.style.display = 'none';
+
+        step1Prompt.innerHTML = '<div class="label">Schritt 1: Gegensinniges Runden</div>' +
+          'Welche Faktoren werden auf- bzw. abgerundet? Wähle die passende Rundung.';
+
+        // Optionen generieren: 4 Stück
+        const correctRounded = t.rounded;
+        const correctSet = correctRounded.map(r => fmt(r)).join(' · ');
+
+        // Distraktoren
+        const distractors = generateStep1Distractors(t);
+
+        const all = [
+          { text: correctSet, correct: true },
+          ...distractors.map(d => ({ text: d, correct: false }))
+        ];
+        shuffle(all);
+        // Begrenze auf 4 (falls mehr)
+        const opts = all.slice(0, 4);
+        // Stelle sicher, dass correct enthalten ist
+        if (!opts.some(o => o.correct)) {
+          opts[0] = { text: correctSet, correct: true };
         }
 
-        // 3 oder 4 Faktoren: mindestens zwei gegensinnig
-        // Prüfe, ob Ausnahmen unverändert bleiben dürfen
-        const exCount = exceptionIdx.length;
-        // Wähle zwei Indizes für gegensinnig (einer auf, einer ab)
-        // Falls möglich, wähle Nicht-Ausnahmen für die gegensinnigen Änderungen
-        const nonEx = [];
-        for (let i = 0; i < n; i++) if (!exceptionIdx.includes(i)) nonEx.push(i);
+        step1Options.innerHTML = '';
+        opts.forEach((o, i) => {
+          const btn = document.createElement('button');
+          btn.className = 'option';
+          btn.type = 'button';
+          btn.innerHTML = '<span class="option-key">' + (i + 1) + '</span>' + o.text;
+          btn.dataset.correct = o.correct ? '1' : '0';
+          btn.addEventListener('click', () => handleStep1Answer(btn, o.correct));
+          step1Options.appendChild(btn);
+        });
+      }
 
-        let upIdx, downIdx;
-        if (nonEx.length >= 2) {
-          // Bevorzugt zwei Nicht-Ausnahmen
-          const sh = shuffle([...nonEx]);
-          upIdx = sh[0];
-          downIdx = sh[1];
-        } else if (nonEx.length === 1) {
-          // Ein Nicht-Ausnahme, einer muss Ausnahme sein (wird dann geändert)
-          upIdx = nonEx[0];
-          // Wähle einen Ausnahme-Index, der geändert wird
-          const exSh = shuffle([...exceptionIdx]);
-          downIdx = exSh[0];
-          exceptionFlags[downIdx] = false; // wird nicht unverändert bleiben
+      function generateStep1Distractors(t) {
+        const factors = t.factors;
+        const correct = t.rounded;
+        const distractors = [];
+
+        // 1) Gleichsinnig: alle auf oder alle ab
+        const allUp = factors.map(f => roundToStep(f, LEVELS[Math.min(state.level - 1, LEVELS.length - 1)].roundStep, true));
+        const allDown = factors.map(f => roundToStep(f, LEVELS[Math.min(state.level - 1, LEVELS.length - 1)].roundStep, false));
+        distractors.push(allUp.map(f => fmt(f)).join(' · '));
+        distractors.push(allDown.map(f => fmt(f)).join(' · '));
+
+        // 2) Kommafehler / Nullenfehler
+        const withNullError = correct.map(f => f * 10);
+        distractors.push(withNullError.map(f => fmt(f)).join(' · '));
+
+        // 3) Falsche Richtung bei einem Faktor
+        if (factors.length === 2) {
+          const wrong = [correct[1], correct[0]];
+          distractors.push(wrong.map(f => fmt(f)).join(' · '));
+        }
+
+        // 4) Zufällige Abweichung
+        const randomRounded = factors.map(f => roundToStep(f, LEVELS[Math.min(state.level - 1, LEVELS.length - 1)].roundStep, Math.random() < 0.5));
+        distractors.push(randomRounded.map(f => fmt(f)).join(' · '));
+
+        // Deduplizieren und korrekte entfernen
+        const correctStr = correct.map(f => fmt(f)).join(' · ');
+        return [...new Set(distractors)].filter(d => d !== correctStr).slice(0, 3);
+      }
+
+      function handleStep1Answer(btn, isCorrect) {
+        if (state.answerLocked) return;
+        state.answerLocked = true;
+
+        // Markiere alle Optionen
+        const allBtns = step1Options.querySelectorAll('.option');
+        allBtns.forEach(b => {
+          b.disabled = true;
+          if (b.dataset.correct === '1') b.classList.add('is-ok');
+        });
+
+        if (isCorrect) {
+          btn.classList.add('is-ok');
+          state.correct++;
+          state.streak++;
+          state.points += 10;
+          state.total++;
+          renderStats();
+          // Weiter zu Schritt 2
+          setTimeout(() => {
+            state.answerLocked = false;
+            state.step = 2;
+            renderStep2();
+            keepScroll();
+          }, 400);
         } else {
-          // Alle Ausnahmen (selten): wähle zwei
-          const sh = shuffle([...Array(n).keys()]);
-          upIdx = sh[0];
-          downIdx = sh[1];
-          exceptionFlags[upIdx] = false;
-          exceptionFlags[downIdx] = false;
+          btn.classList.add('is-bad');
+          state.streak = 0;
+          state.total++;
+          renderStats();
+          // Feedback
+          feedbackArea.innerHTML = '<div class="feedback feedback--bad">Nicht ganz. Die richtige Rundung ist: <strong>' +
+            state.task.rounded.map(f => fmt(f)).join(' · ') + '</strong></div>';
+          // Zeige Weiter-Button
+          nextBtn.style.display = '';
+          nextBtn.textContent = 'Weiter (Enter)';
+          // Setze step auf 1, damit Enter weiterleitet
+          state.step = 1;
+          keepScroll();
+        }
+      }
+
+      function renderStep2() {
+        const t = state.task;
+        step1Area.style.display = 'none';
+        step2Area.style.display = '';
+        feedbackArea.innerHTML = '';
+        bonusArea.style.display = 'none';
+        nextBtn.style.display = 'none';
+
+        step2Prompt.innerHTML = '<div class="label">Schritt 2: Gerundetes Produkt berechnen</div>' +
+          'Berechne das Produkt der gerundeten Faktoren: <strong>' +
+          t.rounded.map(f => fmt(f)).join(' · ') + '</strong>';
+
+        // Korrektes gerundetes Produkt
+        const correctProd = t.roundedProduct;
+        const correctStr = fmt(correctProd);
+
+        // Distraktoren
+        const distractors = generateStep2Distractors(t, correctProd);
+
+        const all = [
+          { text: correctStr, correct: true },
+          ...distractors.map(d => ({ text: d, correct: false }))
+        ];
+        shuffle(all);
+        const opts = all.slice(0, 4);
+        if (!opts.some(o => o.correct)) opts[0] = { text: correctStr, correct: true };
+
+        step2Options.innerHTML = '';
+        opts.forEach((o, i) => {
+          const btn = document.createElement('button');
+          btn.className = 'option';
+          btn.type = 'button';
+          btn.innerHTML = '<span class="option-key">' + (i + 1) + '</span>' + o.text;
+          btn.dataset.correct = o.correct ? '1' : '0';
+          btn.addEventListener('click', () => handleStep2Answer(btn, o.correct));
+          step2Options.appendChild(btn);
+        });
+      }
+
+      function generateStep2Distractors(t, correctProd) {
+        const distractors = [];
+        const rounded = t.rounded;
+
+        // 1) Gleichsinniges Produkt (falsche Rundung)
+        const cfg = LEVELS[Math.min(state.level - 1, LEVELS.length - 1)];
+        const allUp = t.factors.map(f => roundToStep(f, cfg.roundStep, true));
+        const allUpProd = allUp.reduce((a, b) => a * b, 1);
+        if (allUpProd !== correctProd) distractors.push(fmt(allUpProd));
+
+        const allDown = t.factors.map(f => roundToStep(f, cfg.roundStep, false));
+        const allDownProd = allDown.reduce((a, b) => a * b, 1);
+        if (allDownProd !== correctProd) distractors.push(fmt(allDownProd));
+
+        // 2) Kommafehler / Nullenfehler
+        distractors.push(fmt(correctProd * 10));
+        distractors.push(fmt(correctProd / 10));
+
+        // 3) Exaktes Produkt (falls abweichend)
+        if (Math.abs(t.exactProduct - correctProd) > 1e-9) {
+          distractors.push(fmt(t.exactProduct));
         }
 
-        const rUp = roundUpTo(factors[upIdx], step);
-        const rDown = roundDownTo(factors[downIdx], step);
-        if (rUp <= factors[upIdx] || rDown >= factors[downIdx]) return null;
+        // 4) Zufällige Abweichung
+        const factor = pick([0.8, 0.9, 1.1, 1.2]);
+        distractors.push(fmt(correctProd * factor));
 
-        rounded[upIdx] = rUp;
-        rounded[downIdx] = rDown;
-        changed[upIdx] = true;
-        changed[downIdx] = true;
+        // Deduplizieren
+        return [...new Set(distractors)].filter(d => d !== fmt(correctProd)).slice(0, 3);
+      }
 
-        // Restliche Faktoren: neutrale Rundung (nächste) ODER Ausnahme unverändert
-        for (let i = 0; i < n; i++) {
-          if (i === upIdx || i === downIdx) continue;
-          if (checkException(factors[i]).isException) {
-            // Ausnahme darf unverändert bleiben
-            rounded[i] = factors[i];
-            changed[i] = false;
-            exceptionFlags[i] = true;
-          } else {
-            // Muss gerundet werden (neutrale nächste Rundung)
-            const r = roundNearestTo(factors[i], step);
-            if (r === factors[i]) {
-              // Falls nächste Rundung keine Änderung bringt, erzwinge Auf- oder Abrundu
+      function handleStep2Answer(btn, isCorrect) {
+        if (state.answerLocked) return;
+        state.answerLocked = true;
+
+        const allBtns = step2Options.querySelectorAll('.option');
+        allBtns.forEach(b => {
+          b.disabled = true;
+          if (b.dataset.correct === '1') b.classList.add('is-ok');
+        });
+
+        if (isCorrect) {
+          btn.classList.add('is-ok');
+          state.correct++;
+          state.streak++;
+          state.points += 10;
+          state.total++;
+          renderStats();
+          setTimeout(() => {
+            state.answerLocked = false;
+            state.step = 3;
+            renderStep3();
+            keepScroll();
+          }, 400);
+        } else {
+          btn.classList.add('is-bad');
+          state.streak = 0;
+          state.total++;
+          renderStats();
+          feedbackArea.innerHTML = '<div class="feedback feedback--bad">Das gerundete Produkt ist <strong>' +
+            fmt(state.task.roundedProduct) + '</strong>. Rechne: ' +
+            state.task.rounded.map(f => fmt(f)).join(' · ') + ' = ' + fmt(state.task.roundedProduct) + '</div>';
+          nextBtn.style.display = '';
+          nextBtn.textContent = 'Weiter (Enter)';
+          state.step = 2;
+          keepScroll();
+        }
+      }
+
+      function renderStep3() {
+        const t = state.task;
+        step1Area.style.display = 'none';
+        step2Area.style.display = 'none';
+        feedbackArea.innerHTML = '';
+
+        // Einordnung
+        let directionText = '';
+        if (t.direction === 'over') directionText = 'Der Überschlag ist <strong>eher zu hoch</strong> (über dem exakten Produkt).';
+        else if (t.direction === 'under') directionText = 'Der Überschlag ist <strong>eher zu niedrig</strong> (unter dem exakten Produkt).';
+        else directionText = 'Der Überschlag ist <strong>fast genau gleich</strong> dem exakten Produkt.';
+
+        // Aufklappbarer Rechenweg
+        const roundedStr = t.rounded.map(f => fmt(f)).join(' · ');
+        const exactStr = fmtSmart(t.exactProduct);
+        const roundedProdStr = fmt(t.roundedProduct);
+
+        let stepsHtml = '<div class="chain-step">Gegensinnig gerundet: ' +
+          t.factors.map((f, i) => fmt(f) + ' → ' + fmt(t.rounded[i])).join(', ') + '</div>';
+        if (t.factors.length > 2) {
+          stepsHtml += '<div class="chain-step">Teilprodukte schrittweise: ' +
+            t.rounded.map(f => fmt(f)).join(' · ') + ' = ' + roundedProdStr + '</div>';
+        }
+        stepsHtml += '<div class="chain-step">Exaktes Produkt (Kontrolle): ' +
+          t.factors.map(f => fmt(f)).join(' · ') + ' = ' + exactStr + '</div>';
+
+        const guideHtml = '<details><summary>Rechenweg anzeigen</summary>' + stepsHtml + '</details>';
+
+        feedbackArea.innerHTML =
+          '<div class="feedback feedback--ok">' +
+          'Richtig! Dein Überschlag: <strong>' + roundedProdStr + '</strong><br>' +
+          directionText +
+          '</div>' +
+          '<div class="guide">' + guideHtml + '</div>';
+
+        // Bonus
+        if (state.points >= 0) { // immer verfügbar nach richtiger Antwort
+          state.bonusAvailable = true;
+          renderBonus();
+        }
+
+        nextBtn.style.display = '';
+        nextBtn.textContent = 'Weiter (Enter)';
+        keepScroll();
+      }
+
+      function renderBonus() {
+        if (!state.bonusAvailable || state.bonusDone) return;
+        const t = state.task;
+        bonusArea.style.display = '';
+        bonusArea.innerHTML =
+          '<div class="bonus-box">' +
+          '<strong>Bonus (+5 Punkte):</strong> Liegt dein Überschlag eher über oder unter dem exakten Produkt?' +
+          '<div class="options compact-options" id="bonusOptions">' +
+          '<button class="option" type="button" data-bonus="over">Eher größer (zu hoch)</button>' +
+          '<button class="option" type="button" data-bonus="under">Eher kleiner (zu niedrig)</button>' +
+          '<button class="option" type="button" data-bonus="equal">Fast genau gleich</button>' +
+          '</div>' +
+          '</div>';
+
+        const opts = bonusArea.querySelectorAll('.option');
+        opts.forEach(btn => {
+          btn.addEventListener('click', () => handleBonusAnswer(btn));
+        });
+      }
+
+      function handleBonusAnswer(btn) {
+        if (state.bonusDone) return;
+        const t = state.task;
+        const chosen = btn.dataset.bonus;
+        const correct = t.direction; // 'over', 'under', 'equal'
+
+        // "equal" nur wenn relDiff <= 0.02
+        const equalAllowed = t.relDiff <= 0.02;
+        if (chosen === 'equal' && !equalAllowed) {
+          // Falsch, aber kein Punktabzug
+          btn.classList.add('is-bad');
+          state.bonusDone = true;
+          state.bonusCorrect = false;
+          // Zeige richtige Antwort
+          bonusArea.querySelectorAll('.option').forEach(b => {
+            b.disabled = true;
+            if (b.dataset.bonus === correct) b.classList.add('is-ok');
+          });
+          return;
+        }
+
+        if (chosen === correct) {
+          btn.classList.add('is-ok');
+          state.bonusCorrect = true;
+          state.points += 5;
+          renderStats();
+        } else {
+          btn.classList.add('is-bad');
+          state.bonusCorrect = false;
+          // Richtige markieren
+          bonusArea.querySelectorAll('.option').forEach(b => {
+            b.disabled = true;
+            if (b.dataset.bonus === correct) b.classList.add('is-ok');
+          });
+        }
+        state.bonusDone = true;
+        bonusArea.querySelectorAll('.option').forEach(b => b.disabled = true);
+      }
+
+      // ==== Nächste Aufgabe ====
+      function nextTask() {
+        state.answerLocked = false;
+        state.step = 1;
+        state.bonusDone = false;
+        state.bonusAvailable = false;
+        state.helpUsed = false;
+        helpArea.style.display = 'none';
+        helpArea.innerHTML = '';
+
+        // Stufe erhöhen basierend auf correct/total
+        if (state.total > 0) {
+          const ratio = state.correct / state.total;
+          if (ratio >= 0.8 && state.level < 6) state.level++;
+          else if (ratio < 0.4 && state.level > 1) state.level--;
+        }
+        renderStats();
+
+        state.task = generateTask();
+        renderTask();
+        renderStep1();
+        keepScroll();
+      }
+
+      // ==== Hilfe ====
+      function showHelp() {
+        if (state.helpUsed) return;
+        state.helpUsed = true;
+        helpArea.style.display = '';
+        helpArea.innerHTML =
+          '<div class="step-box">' +
+          '<strong>Rundungs-Hilfe:</strong><br>' +
+          'Beim gegensinnigen Runden wird ein Faktor aufgerundet und ein anderer abgerundet. ' +
+          'So gleichen sich die Rundungsfehler teilweise aus.<br>' +
+          'Bei 3 oder 4 Faktoren müssen mindestens zwei Faktoren gegensinnig gerundet werden.' +
+          '</div>';
+        keepScroll();
+      }
+
+      // ==== Tastatur ====
+      document.addEventListener('keydown', (e) => {
+        if (e.repeat) return;
+        if (isControl(e.target)) return;
+
+        // 1-4 für Optionen
+        if (e.key >= '1' && e.key <= '4') {
+          const idx = parseInt(e.key, 10) - 1;
+          let container = null;
+          if (state.step === 1 && step1Area.style.display !== 'none') container = step1Options;
+          else if (state.step === 2 && step2Area.style.display !== 'none') container = step2Options;
+          else if (state.bonusAvailable && !state.bonusDone && bonusArea.style.display !== 'none') {
+            container = bonusArea.querySelector('.options');
+          }
+          if (container) {
+            const btns = container.querySelectorAll('.option:not([disabled])');
+            if (btns[idx]) {
+              btns[idx].click();
+              e.preventDefault();
+            }
+          }
+        }
+
+        // Enter für Weiter
+        if (e.key === 'Enter') {
+          if (nextBtn.style.display !== 'none' && !nextBtn.disabled) {
+            e.preventDefault();
+            nextBtn.click();
+          }
+        }
+      });
+
+      // ==== Event-Listener ====
+      $('toggleDecimalGt1').addEventListener('click', function() {
+        state.decimalGt1 = !state.decimalGt1;
+        this.classList.toggle('is-active', state.decimalGt1);
+        nextTask();
+      });
+      $('toggleDecimalLt1').addEventListener('click', function() {
+        state.decimalLt1 = !state.decimalLt1;
+        this.classList.toggle('is-active', state.decimalLt1);
+        nextTask();
+      });
+
+      $('factorBtn2').addEventListener('click', function() {
+        state.factorCount = 2;
+        $('factorBtn2').classList.add('is-active');
+        $('factorBtn3').classList.remove('is-active');
+        $('factorBtn4').classList.remove('is-active');
+        nextTask();
+      });
+      $('factorBtn3').addEventListener('click', function() {
+        state.factorCount = 3;
+        $('factorBtn3').classList.add('is-active');
+        $('factorBtn2').classList.remove('is-active');
+        $('factorBtn4').classList.remove('is-active');
+        nextTask();
+      });
+      $('factorBtn4').addEventListener('click', function() {
+        state.factorCount = 4;
+        $('factorBtn4').classList.add('is-active');
+        $('factorBtn2').classList.remove('is-active');
+        $('factorBtn3').classList.remove('is-active');
+        nextTask();
+      });
+
+      helpBtn.addEventListener('click', showHelp);
+
+      nextBtn.addEventListener('click', function() {
+        nextTask();
+      });
+
+      // ==== Start ====
+      state.task = generateTask();
+      renderStats();
+      renderTask();
+      renderStep1();
+
+      // Mode-Toolbar Integration (falls vorhanden)
+      if (window.MathPortal && MathPortal.mode) {
+        // bereits durch app-mode-toolbar gehandhabt
+      }
+
+    })();
+  </script>
+</body>
+</html>
