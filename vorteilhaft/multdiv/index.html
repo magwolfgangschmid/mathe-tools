@@ -81,7 +81,7 @@ PAIRS[5] = PAIRS[6] = PAIRS[4];
 const DECP = [[2.5, 4], [0.5, 20], [0.2, 5], [2.5, 40], [1.25, 8], [0.25, 4], [0.5, 2], [2.5, 8]];
 const EXTRA = {1: [3, 4, 6, 7, 8, 9], 2: [3, 4, 6, 7, 8, 9, 12, 13]};
 const extras = lv => EXTRA[lv] || [3, 6, 7, 9, 11, 12, 13, 15, 17, 18, 19];
-const MUL = ['vorteil', 'klammer', 'kopfmul', 'platzmul', 'rund', 'rund'], DIV = ['kopfdiv', 'platzdiv'];
+const MUL = ['vorteil', 'klammer', 'kopfmul', 'rund', 'rund'], DIV = ['kopfdiv'];
 
 const S = {op: 'mix', dec: false, mode: tb.mode, level: 1, thr: tb.threshold, run: 0, wrong: 0,
   points: 0, streak: 0, best: 0, ok: 0, total: 0, q: null, done: false, hint: false};
@@ -224,79 +224,58 @@ function splitRound(x, y) {
   }
   return best;
 }
+// Zehnerzahl abspalten: 400 = 4 · 100 → 3 · 400 = (3 · 4) · 100 (Ziffern rechnen, dann Nullen anhängen)
+function trailingSplit(a, b) {
+  for (const [f, g] of [[a, b], [b, a]]) {
+    if (f >= 20 && f % 10 === 0) {
+      let k = 0, m = f;
+      while (m % 10 === 0) { m /= 10; k++; }
+      if (m >= 2 && m <= 9) return {x: f, y: g, d: m, c: 10 ** k};
+    }
+  }
+  return null;
+}
 function gRund(tries = 0) {
   let [a, b] = pick(RUND[S.level]);
   if (Math.random() < .5) [a, b] = [b, a];
   const ans = r6(a * b);
-  const sa = splitRound(a, b), sb = splitRound(b, a);
-  const useA = sa && (!sb || zeros(sa.d * b) >= zeros(sb.d * a));
-  const sp = useA ? sa : sb;
+  let sp = trailingSplit(a, b), x, y;
+  if (sp) { x = sp.x; y = sp.y; }
+  else {
+    const sa = splitRound(a, b), sb = splitRound(b, a);
+    const useA = sa && (!sb || zeros(sa.d * b) >= zeros(sb.d * a));
+    sp = useA ? sa : sb; x = useA ? a : b; y = useA ? b : a;
+  }
   if (!sp) {   // keine sinnvolle Zerlegung: direkt rechnen
     return {prompt: 'Rechne im Kopf:', expr: `${a} ${sym} ${b} = ?`,
       opts: numOpts(ans, [[ans * 2, 'Verdoppelt statt halbiert'], [ans / 2, 'Halbiert statt verdoppelt'], [ans / 10, 'Nullen-Fehler: eine Null zu wenig'], [ans * 10, 'Nullen-Fehler: eine Null zu viel']]),
       expl: `${a} ${sym} ${b} = ${fmt(ans)}.`, tip: 'Rechne mit den Ziffern und hänge danach die Nullen an.'};
   }
-  const x = useA ? a : b, y = useA ? b : a, c = sp.c, d = sp.d, R = r6(d * y);
+  const c = sp.c, d = sp.d, R = r6(d * y), rundR = isRound(R);
   const corr = `(${fmt(y)} ${sym} ${fmt(d)}) ${sym} ${fmt(c)}`;
   // Falsche Klammern: andere Zerlegungen von x, bei denen y · d2 keine runde Zahl ergibt
   const wrong = [];
   for (let d2 = 2; d2 < x; d2++) if (x % d2 === 0 && d2 !== d && !isRound(y * d2))
-    wrong.push([`(${fmt(y)} ${sym} ${fmt(d2)}) ${sym} ${fmt(x / d2)}`, `${fmt(y)} · ${fmt(d2)} ist keine runde Zahl`]);
+    wrong.push([`(${fmt(y)} ${sym} ${fmt(d2)}) ${sym} ${fmt(x / d2)}`, `${fmt(y)} · ${fmt(d2)} ist keine günstige Zwischenrechnung`]);
   if (wrong.length < 2 && tries < 60) return gRund(tries + 1);
-  const s1 = {label: 'Zerlegung', prompt: `Schritt 1: Zerlege ${fmt(x)} = ${fmt(c)} · ${fmt(d)}. Welche Klammer macht den Rechenvorteil?`,
+  const s1 = {label: 'Zerlegung', prompt: `Schritt 1: Zerlege ${fmt(x)} = ${fmt(d)} · ${fmt(c)}. Welche Klammer macht die Rechnung leicht?`,
     expr: `${a} ${sym} ${b} = ?`, opts: strOpts(corr, wrong.slice(0, 3)),
-    expl: `${fmt(x)} = ${fmt(c)} · ${fmt(d)}, und ${fmt(d)} · ${fmt(y)} = ${fmt(R)} ist rund.`,
-    line: `${a} ${sym} ${b} = ${corr}`, tip: `Zerlege ${fmt(x)} so, dass ein Teil mit ${fmt(y)} eine runde Zahl ergibt.`};
+    expl: `${fmt(x)} = ${fmt(d)} · ${fmt(c)}. Dann ${fmt(d)} · ${fmt(y)} = ${fmt(R)}${rundR ? ' (rund)' : ''}.`,
+    line: `${a} ${sym} ${b} = ${corr}`, tip: `Zerlege ${fmt(x)}, damit ein Teil mit ${fmt(y)} leicht zu rechnen ist.`};
   const s2 = {label: 'Teilprodukt', prompt: `Schritt 2: Berechne ${fmt(y)} ${sym} ${fmt(d)} = ?`, expr: `${fmt(y)} ${sym} ${fmt(d)} = ?`,
     opts: numOpts(R, [[R * 10, 'Nullen-Fehler: eine Null zu viel'], [R / 10, 'Nullen-Fehler: eine Null zu wenig'], [y + d, 'Addiert statt multipliziert']]),
-    expl: `${fmt(y)} ${sym} ${fmt(d)} = ${fmt(R)}, eine runde Zahl.`, line: `${fmt(y)} ${sym} ${fmt(d)} = ${fmt(R)}`,
+    expl: `${fmt(y)} ${sym} ${fmt(d)} = ${fmt(R)}.`, line: `${fmt(y)} ${sym} ${fmt(d)} = ${fmt(R)}`,
     tip: 'Rechne mit den Ziffern und hänge danach die Nullen an.'};
   const s3 = {label: 'Ergebnis', prompt: `Schritt 3: Nun ${fmt(R)} ${sym} ${fmt(c)} = ?`, expr: `${fmt(R)} ${sym} ${fmt(c)} = ?`,
     opts: numOpts(ans, [[ans * 10, 'Nullen-Fehler: eine Null zu viel'], [ans / 10, 'Nullen-Fehler: eine Null zu wenig'], [ans * 2, 'Doppelt gezählt']]),
     expl: `${fmt(R)} ${sym} ${fmt(c)} = ${fmt(ans)}.`, line: `${fmt(R)} ${sym} ${fmt(c)} = ${fmt(ans)}`,
-    tip: 'Mit der runden Zahl weiterrechnen geht meist schnell.'};
+    tip: 'Mit dem Teilprodukt weiterrechnen, die Nullen kommen zuletzt dazu.'};
   return {steps: [s1, s2, s3],
-    tipAll: `Schritt 1: ${fmt(x)} = ${fmt(c)} · ${fmt(d)}, dann ${fmt(d)} · ${fmt(y)} = ${fmt(R)} (rund). Schritt 2: ${fmt(R)} · ${fmt(c)} = ${fmt(ans)}. Also ${a} · ${b} = (${fmt(y)} · ${fmt(d)}) · ${fmt(c)} = ${fmt(ans)}.`};
-}
-
-// 4. Platzhalter x (Multiplikation bzw. Division)
-function gPlatz(isDiv) {
-  const lv = S.level, dec = S.dec;
-  const x0 = dec && Math.random() < .35 ? pick([0.5, 1.5, 2.5, 4.5]) : 2 + rnd(lv <= 1 ? 8 : 24);
-  const A = dec && Math.random() < .4 ? pick([0.5, 2.5]) : pick(lv <= 1 ? [2, 3, 4, 5, 6] : [2, 3, 4, 5, 6, 7, 8, 9, 12, 25]);
-  const qq = pick([2, 3, 4, 5, 6, 7, 8, 9, 10, 12]);
-  if (!isDiv) {
-    const p = r6(A * x0), s = Math.random() < .5;
-    return {
-      prompt: 'Welche Zahl gehört anstelle von x? Rechne im Kopf.',
-      expr: s ? `${fmt(A)} ${sym} x = ${fmt(p)}` : `x ${sym} ${fmt(A)} = ${fmt(p)}`,
-      opts: numOpts(x0, [[r6(p * A), 'Umkehrfehler: statt dividiert wurde multipliziert'], [x0 * 10, 'Nullen-Fehler: eine Null zu viel'], [x0 / 10, 'Nullen-Fehler: eine Null zu wenig'], [r6(x0 + A), 'Addiert statt dividiert']]),
-      expl: `Umkehraufgabe: x = ${fmt(p)} : ${fmt(A)} = ${fmt(x0)}. Probe: ${fmt(A)} ${sym} ${fmt(x0)} = ${fmt(p)}.`,
-      tip: 'Bei einer Malaufgabe mit x teilst du das Ergebnis durch den anderen Faktor.'
-    };
-  }
-  if (Math.random() < .5) {   // p : x = q  ->  x = p : q
-    const p = r6(qq * x0);
-    return {
-      prompt: 'Welche Zahl gehört anstelle von x? Rechne im Kopf.',
-      expr: `${fmt(p)} : x = ${fmt(qq)}`,
-      opts: numOpts(x0, [[r6(p * qq), 'Umkehrfehler: p · q statt p : q'], [x0 * 10, 'Nullen-Fehler'], [x0 / 10, 'Nullen-Fehler'], [r6(x0 + qq), 'Rechenfehler']]),
-      expl: `x steht im Nenner: ${fmt(p)} : x = ${fmt(qq)} heißt x = ${fmt(p)} : ${fmt(qq)} = ${fmt(x0)}. Probe: ${fmt(p)} : ${fmt(x0)} = ${fmt(qq)}.`,
-      tip: 'Steht x im Nenner, rechne die Division der beiden Zahlen aus, die du hast.'
-    };
-  }
-  const xv = r6(A * qq);   // x : A = q  ->  x = q · A
-  return {
-    prompt: 'Welche Zahl gehört anstelle von x? Rechne im Kopf.',
-    expr: `x : ${fmt(A)} = ${fmt(qq)}`,
-    opts: numOpts(xv, [[r6(qq / A), 'Umkehrfehler: durch A geteilt statt mit A malgenommen'], [xv * 10, 'Nullen-Fehler'], [xv / 10, 'Nullen-Fehler'], [r6(xv + A), 'Rechenfehler']]),
-    expl: `x : ${fmt(A)} = ${fmt(qq)} heißt x = ${fmt(qq)} ${sym} ${fmt(A)} = ${fmt(xv)}. Probe: ${fmt(xv)} : ${fmt(A)} = ${fmt(qq)}.`,
-    tip: 'Bei einer Divisionsaufgabe mit x rechnest du die Umkehrung: Quotient mal Divisor.'
-  };
+    tipAll: `Schritt 1: ${fmt(x)} = ${fmt(d)} · ${fmt(c)}. Schritt 2: ${fmt(d)} · ${fmt(y)} = ${fmt(R)}. Schritt 3: ${fmt(R)} · ${fmt(c)} = ${fmt(ans)}. Also ${a} · ${b} = (${fmt(y)} · ${fmt(d)}) · ${fmt(c)} = ${fmt(ans)}.`};
 }
 
 /* ---------- Ablauf ---------- */
-const GEN = {vorteil: gVorteil, klammer: gKlammer, kopfmul: gKopfMul, platzmul: () => gPlatz(false), rund: gRund, kopfdiv: gKopfDiv, platzdiv: () => gPlatz(true)};
+const GEN = {vorteil: gVorteil, klammer: gKlammer, kopfmul: gKopfMul, rund: gRund, kopfdiv: gKopfDiv};
 function gen(tries = 0) {
   const pool = S.op === 'mul' ? MUL : S.op === 'div' ? DIV : MUL.concat(DIV);
   const o = GEN[pick(pool)]();
