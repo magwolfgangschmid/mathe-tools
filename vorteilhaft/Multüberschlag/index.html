@@ -272,7 +272,8 @@
         chosenNotes: [],
         bonusDone: false,
         helpOpen: false,
-        countedThisTask: false
+        countedThisTask: false,
+        recentSignatures: []
       };
 
       function fmt(n) {
@@ -461,9 +462,18 @@
         return shuffle(Array.from(set.values()));
       }
 
+      function taskSignature(factors, rounded) {
+        const rawSig = factors.map(fmt).slice().sort().join('*');
+        const rndSig = rounded.map(fmt).slice().sort().join('*');
+        return `${rawSig}|${rndSig}`;
+      }
+
       function generateTask() {
         const cfg = LEVELS[Math.min(state.level - 1, LEVELS.length - 1)];
-        for (let attempt = 0; attempt < 250; attempt++) {
+        const recent = new Set(state.recentSignatures);
+        let fallbackCandidate = null;
+
+        for (let attempt = 0; attempt < 400; attempt++) {
           const factors = Array.from({ length: state.factorCount }, () => makeFactor(cfg));
           const res = buildOpposingRounding(factors, cfg);
           if (!res) continue;
@@ -472,7 +482,9 @@
           const roundedProduct = res.rounded.reduce((a, b) => a * b, 1);
           if (!Number.isFinite(roundedProduct) || roundedProduct <= 0) continue;
 
-          return {
+          const sig = taskSignature(factors, res.rounded);
+          const candidate = {
+            signature: sig,
             factors,
             rounded: res.rounded,
             notes: res.notes,
@@ -481,11 +493,17 @@
             step1Options: buildStep1Options(factors, res.rounded, cfg),
             step2Options: buildStep2Options(res.rounded, exactProduct)
           };
+
+          if (!fallbackCandidate) fallbackCandidate = candidate;
+          if (!recent.has(sig)) return candidate;
         }
+
+        if (fallbackCandidate) return fallbackCandidate;
 
         const factors = [48, 21];
         const rounded = [50, 20];
         return {
+          signature: taskSignature(factors, rounded),
           factors,
           rounded,
           notes: [],
@@ -498,6 +516,12 @@
 
       function startNewTask() {
         state.task = generateTask();
+        if (state.task && state.task.signature) {
+          state.recentSignatures.push(state.task.signature);
+          if (state.recentSignatures.length > 16) {
+            state.recentSignatures.shift();
+          }
+        }
         state.step = 1;
         state.chosenRounded = null;
         state.chosenProduct = null;
