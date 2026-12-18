@@ -106,69 +106,6 @@
       color: var(--warn, #9a5b13);
     }
 
-    /* 3 Design-Themes über einen Button umschaltbar */
-    :root[data-theme="light"] {
-      --bg: #f4f7f6;
-      --card: #ffffff;
-      --soft: #e3ecea;
-      --text: #182b2e;
-      --mute: #52686d;
-      --acc: #0b5c61;
-      --acc-text: #ffffff;
-      --border: #d0dde0;
-      --warn-bg: #fcefd9;
-      --warn: #9a5b13;
-    }
-    :root[data-theme="dark"] {
-      --bg: #0f1719;
-      --card: #182428;
-      --soft: #223238;
-      --text: #eaf2f4;
-      --mute: #9bb1b6;
-      --acc: #38b2ac;
-      --acc-text: #062120;
-      --border: #2c4047;
-      --warn-bg: #3d2c14;
-      --warn: #fbbf24;
-    }
-    :root[data-theme="contrast"] {
-      --bg: #000000;
-      --card: #111111;
-      --soft: #1f1f1f;
-      --text: #ffffff;
-      --mute: #e5e7eb;
-      --acc: #ffd60a;
-      --acc-text: #000000;
-      --border: #ffd60a;
-      --warn-bg: #332b00;
-      --warn: #ffd60a;
-    }
-    body {
-      background: var(--bg, #f4f7f6);
-      color: var(--text, #182b2e);
-    }
-    .card {
-      background: var(--card, #ffffff);
-      color: var(--text, #182b2e);
-      border-color: var(--border, #d0dde0);
-    }
-    .chip, .option, .btn-ghost {
-      color: var(--text, #182b2e);
-    }
-    .chip.is-active, .btn-primary {
-      background: var(--acc, #0b5c61);
-      color: var(--acc-text, #ffffff);
-      border-color: var(--acc, #0b5c61);
-    }
-    .theme-row {
-      display: flex;
-      justify-content: flex-end;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .theme-btn {
-      white-space: nowrap;
-    }
   </style>
 </head>
 <body>
@@ -179,11 +116,6 @@
     <section class="card pad-lg stack">
       <div id="fallbackNotice" class="fallback-banner" hidden>
         Hinweis: Shared-Dateien (<code>../../shared/style.css</code> / <code>components.js</code>) wurden in dieser Umgebung nicht geladen – Fallback-Darstellung aktiv.
-      </div>
-
-      <!-- Design-Theme (3 Themes über 1 Button) -->
-      <div class="theme-row">
-        <button id="themeCycleBtn" class="chip chip--sm theme-btn" type="button" title="Design-Theme wechseln">🎨 Theme: Hell</button>
       </div>
 
       <!-- Steuerung -->
@@ -1395,33 +1327,7 @@
       });
 
 
-      // ==== 3 Design-Themes über einen Button ====
-      const THEMES = [
-        { id: 'light',    label: '🎨 Theme: Hell' },
-        { id: 'dark',     label: '🌙 Theme: Dunkel' },
-        { id: 'contrast', label: '⚡ Theme: Kontrast' }
-      ];
-      let themeIdx = 0;
-      try {
-        const saved = localStorage.getItem('mathportal_theme');
-        const found = THEMES.findIndex((t) => t.id === saved);
-        if (found >= 0) themeIdx = found;
-      } catch (_) {}
-
-      function applyTheme(idx) {
-        themeIdx = (idx + THEMES.length) % THEMES.length;
-        const t = THEMES[themeIdx];
-        document.documentElement.setAttribute('data-theme', t.id);
-        const btn = $('themeCycleBtn');
-        if (btn) btn.textContent = t.label;
-        try { localStorage.setItem('mathportal_theme', t.id); } catch (_) {}
-      }
-      if ($('themeCycleBtn')) {
-        $('themeCycleBtn').addEventListener('click', () => applyTheme(themeIdx + 1));
-      }
-
       window.addEventListener('DOMContentLoaded', () => {
-        applyTheme(themeIdx);
         ensureFallbackHeader();
         startNewTask();
       });
