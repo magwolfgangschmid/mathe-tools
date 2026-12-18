@@ -15,27 +15,52 @@
 (function () {
   'use strict';
 
-  /* ---------- Theme (Hell/Dunkel), geteilt über localStorage ---------- */
+  /* ---------- Theme (Hell / Dunkel / Teal), geteilt über localStorage ---------- */
   const KEY = 'theme';                       // gleicher Schlüssel wie in den bisherigen Apps
+  const THEMES = ['light', 'dark', 'teal'];
   const root = document.documentElement;
 
-  function stored() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
-  function currentTheme() { return root.classList.contains('dark') ? 'dark' : 'light'; }
+  function normalizeTheme(val) {
+    if (val === 'sepia') return 'teal';
+    return THEMES.includes(val) ? val : null;
+  }
+  function stored() {
+    try { return normalizeTheme(localStorage.getItem(KEY)); } catch (e) { return null; }
+  }
+  function currentTheme() {
+    if (root.classList.contains('dark')) return 'dark';
+    if (root.classList.contains('teal') || root.classList.contains('sepia')) return 'teal';
+    return 'light';
+  }
 
   function apply(theme) {
-    root.classList.toggle('dark', theme === 'dark');
-    root.style.colorScheme = theme;
-    document.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
+    const t = normalizeTheme(theme) || 'light';
+    root.classList.remove('light', 'dark', 'teal', 'sepia');
+    root.classList.add(t);
+    root.dataset.theme = t;
+    root.style.colorScheme = t === 'dark' ? 'dark' : 'light';
+    document.dispatchEvent(new CustomEvent('themechange', { detail: { theme: t } }));
   }
   function setTheme(theme) {
-    try { localStorage.setItem(KEY, theme); } catch (e) {}
-    apply(theme);
+    const t = normalizeTheme(theme) || 'light';
+    try { localStorage.setItem(KEY, t); } catch (e) {}
+    apply(t);
+  }
+  function nextTheme(theme) {
+    const cur = normalizeTheme(theme) || currentTheme();
+    const idx = THEMES.indexOf(cur);
+    return THEMES[(idx + 1) % THEMES.length];
+  }
+  function cycleTheme() {
+    setTheme(nextTheme(currentTheme()));
   }
 
   // Beim Laden: gespeicherte Wahl, sonst Systemeinstellung
   apply(stored() || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   // Wechsel in einem anderen Browser-Tab übernehmen
-  addEventListener('storage', function (e) { if (e.key === KEY && e.newValue) apply(e.newValue); });
+  addEventListener('storage', function (e) {
+    if (e.key === KEY && e.newValue) apply(e.newValue);
+  });
 
   /* ---------- Hilfsfunktionen ---------- */
   // Attribut als Schalter lesen: fehlt es, gilt def; "false" schaltet aus
@@ -49,7 +74,8 @@
   const ICON = {
     back: '<path d="M15 6l-6 6 6 6"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-    moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'
+    moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+    teal: '<path d="M12 3.25c4.3 4.9 6.5 8.1 6.5 11.15a6.5 6.5 0 0 1-13 0c0-3.05 2.2-6.25 6.5-11.15z"/>'
   };
   function refs(el) {
     const r = {};
@@ -89,7 +115,7 @@
         this._r.back.addEventListener('click', (e) => {
           if (this.getAttribute('back-url') === 'history') { e.preventDefault(); history.back(); }
         });
-        this._r.theme.addEventListener('click', () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
+        this._r.theme.addEventListener('click', () => cycleTheme());
         this._ready = true;
       }
       this._onTheme = () => this._renderTheme();
@@ -122,10 +148,19 @@
     }
 
     _renderTheme() {
-      const dark = currentTheme() === 'dark';
+      const cur = currentTheme();
+      const nxt = nextTheme(cur);
       const b = this._r.theme;
-      b.innerHTML = svg(dark ? ICON.sun : ICON.moon);            // Sonne = zu Hell wechseln
-      b.setAttribute('aria-label', dark ? 'Zum hellen Design wechseln' : 'Zum dunklen Design wechseln');
+      const meta = {
+        light: { icon: ICON.sun,  label: 'Hell', title: 'Design: Hell' },
+        dark:  { icon: ICON.moon, label: 'Dunkel', title: 'Design: Dunkel' },
+        teal:  { icon: ICON.teal, label: 'Teal', title: 'Design: Teal' }
+      };
+      const nextLabel = { light: 'Hell', dark: 'Dunkel', teal: 'Teal' };
+      const m = meta[cur] || meta.light;
+      b.innerHTML = svg(m.icon) + '<span class="portal-theme-label">' + m.label + '</span>';
+      b.title = m.title + ' (Klick: ' + nextLabel[nxt] + ')';
+      b.setAttribute('aria-label', 'Aktuelles Design: ' + m.label + '. Zum Design ' + nextLabel[nxt] + ' wechseln');
     }
   }
 
@@ -336,7 +371,9 @@
     theme: {
       get: currentTheme,
       set: setTheme,
-      toggle: function () { setTheme(currentTheme() === 'dark' ? 'light' : 'dark'); }
+      cycle: cycleTheme,
+      toggle: cycleTheme,
+      list: THEMES.slice()
     }
   };
 })();
