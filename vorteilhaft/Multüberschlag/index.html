@@ -116,7 +116,6 @@
         <button class="chip chip--sm" type="button" data-level="7">7</button>
         <button class="chip chip--sm" type="button" data-level="8">8</button>
         <button class="chip chip--sm" type="button" data-level="9">9</button>
-        <button class="chip chip--sm" type="button" data-level="10">10</button>
       </div>
 
       <!-- Statistik -->
@@ -258,7 +257,6 @@
         { maxInt: 300,   intStep: 50 },
         { maxInt: 600,   intStep: 50 },
         { minInt: 1000,  maxInt: 9999,  digits: [4],         label: 'vierstellig' },
-        { minInt: 10000, maxInt: 99999, digits: [5],         label: 'fünfstellig' },
         { digits: [2, 3, 4],            mixed: true,         label: 'gemischt (2–4 Stellen)' },
         { digits: [2, 3, 4, 5],         mixed: true,         label: 'gemischt (2–5 Stellen)' }
       ];
@@ -760,6 +758,9 @@
           buttons[index].classList.add('is-ok');
           state.chosenRounded = opt.rounded.slice();
           state.chosenNotes = state.task.notes.slice();
+          // Schritt-2-Optionen exakt für die gewählte Rundung neu berechnen!
+          state.task.activeRoundedProduct = state.chosenRounded.reduce((a, b) => a * b, 1);
+          state.task.step2Options = buildStep2Options(state.chosenRounded, state.task.exactProduct);
           if (opt.isAltValid) {
             state.step1BonusPoints = 5;
             state.points += 5;
@@ -794,8 +795,9 @@
           buttons[index].classList.add('is-bad');
           const okIdx = state.task.step2Options.findIndex((o) => o.ok);
           if (okIdx >= 0) buttons[okIdx].classList.add('is-ok');
-          state.chosenProduct = state.task.step2Options[okIdx]?.value ?? state.task.roundedProduct;
-          finishTask(false, `Passend wäre ${fmt(state.task.roundedProduct)}.`);
+          const targetProd = state.task.activeRoundedProduct ?? state.task.roundedProduct;
+          state.chosenProduct = state.task.step2Options[okIdx]?.value ?? targetProd;
+          finishTask(false, `Passend wäre ${fmt(targetProd)}.`);
         }
       }
 
@@ -875,7 +877,7 @@
             state.correct += 1;
             state.streak += 1;
             state.points += 10 * state.level;
-            if (state.streak % 3 === 0 && state.level < 10) state.level += 1;
+            if (state.streak % 3 === 0 && state.level < 9) state.level += 1;
           } else {
             state.streak = 0;
             if (state.level > 1 && state.total % 4 === 0) state.level -= 1;
@@ -963,7 +965,7 @@
 
       document.addEventListener('mode-change', (e) => {
         const lvl = Number(e?.detail?.level || e?.detail?.mode);
-        if (lvl >= 1 && lvl <= 10) {
+        if (lvl >= 1 && lvl <= 9) {
           keepScroll(() => { state.level = lvl; startNewTask(); });
         }
       });
