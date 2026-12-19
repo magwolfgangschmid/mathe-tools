@@ -60,6 +60,7 @@
       border-radius: var(--radius-sm, 10px);
       padding: 0.85rem 1rem;
       background: var(--card, #ffffff);
+      color: var(--ink, #1b2a4a);
       display: grid;
       gap: 0.5rem;
     }
@@ -77,69 +78,6 @@
       color: var(--warn, #9a5b13);
     }
 
-    /* 3 Design-Themes über einen Button umschaltbar */
-    :root[data-theme="light"] {
-      --bg: #f4f7f6;
-      --card: #ffffff;
-      --soft: #e3ecea;
-      --text: #182b2e;
-      --mute: #52686d;
-      --acc: #0b5c61;
-      --acc-text: #ffffff;
-      --border: #d0dde0;
-      --warn-bg: #fcefd9;
-      --warn: #9a5b13;
-    }
-    :root[data-theme="dark"] {
-      --bg: #0f1719;
-      --card: #182428;
-      --soft: #223238;
-      --text: #eaf2f4;
-      --mute: #9bb1b6;
-      --acc: #38b2ac;
-      --acc-text: #062120;
-      --border: #2c4047;
-      --warn-bg: #3d2c14;
-      --warn: #fbbf24;
-    }
-    :root[data-theme="contrast"] {
-      --bg: #000000;
-      --card: #111111;
-      --soft: #1f1f1f;
-      --text: #ffffff;
-      --mute: #e5e7eb;
-      --acc: #ffd60a;
-      --acc-text: #000000;
-      --border: #ffd60a;
-      --warn-bg: #332b00;
-      --warn: #ffd60a;
-    }
-    body {
-      background: var(--bg, #f4f7f6);
-      color: var(--text, #182b2e);
-    }
-    .card {
-      background: var(--card, #ffffff);
-      color: var(--text, #182b2e);
-      border-color: var(--border, #d0dde0);
-    }
-    .chip, .option, .btn-ghost {
-      color: var(--text, #182b2e);
-    }
-    .chip.is-active, .btn-primary {
-      background: var(--acc, #0b5c61);
-      color: var(--acc-text, #ffffff);
-      border-color: var(--acc, #0b5c61);
-    }
-    .theme-row {
-      display: flex;
-      justify-content: flex-end;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .theme-btn {
-      white-space: nowrap;
-    }
   </style>
 </head>
 <body>
@@ -150,11 +88,6 @@
     <section class="card pad-lg stack">
       <div id="fallbackNotice" class="fallback-banner" hidden>
         Hinweis: Shared-Dateien (<code>../../shared/style.css</code> / <code>components.js</code>) wurden in dieser Umgebung nicht geladen – Fallback-Darstellung aktiv.
-      </div>
-
-      <!-- Design-Theme (3 Themes über 1 Button) -->
-      <div class="theme-row">
-        <button id="themeCycleBtn" class="chip chip--sm theme-btn" type="button" title="Design-Theme wechseln">🎨 Theme: Hell</button>
       </div>
 
       <!-- Steuerung -->
@@ -267,10 +200,13 @@
         </div>
       </div>
 
-      <!-- Feedback / Schritt 3 -->
+      <!-- Schritt 3: Abschätzen (Kompensations-Check) -->
+      <div id="estimateArea" class="bonus-box" hidden></div>
+
+      <!-- Feedback / Kontrollwert -->
       <div id="feedbackArea" class="fb-slot"></div>
 
-      <!-- Bonus: Kompensations-Check -->
+      <!-- Bonus (Kompatibilitäts-Slot, falls direkt genutzt) -->
       <div id="bonusArea" hidden></div>
 
       <!-- Weiter -->
@@ -346,6 +282,8 @@
         chosenProduct: null,
         chosenNotes: [],
         bonusDone: false,
+        estimateDone: false,
+        pendingFinish: null,
         step1BonusPoints: 0,
         helpOpen: false,
         countedThisTask: false,
@@ -696,13 +634,18 @@
         state.chosenProduct = null;
         state.chosenNotes = [];
         state.bonusDone = false;
+        state.estimateDone = false;
+        state.pendingFinish = null;
         state.step1BonusPoints = 0;
         state.countedThisTask = false;
 
+        $('estimateArea').hidden = true;
+        $('estimateArea').innerHTML = '';
         $('feedbackArea').innerHTML = '';
         $('bonusArea').hidden = true;
         $('bonusArea').innerHTML = '';
         $('nextBtn').hidden = true;
+        $('nextBtn').disabled = false;
         $('manualRoundHints').innerHTML = '';
         $('manualProdInput').value = '';
         render();
@@ -954,6 +897,79 @@
         }
         updateStats();
 
+        state.pendingFinish = { ok, summary };
+        $('feedbackArea').innerHTML = '';
+        $('bonusArea').hidden = true;
+        $('bonusArea').innerHTML = '';
+        $('nextBtn').hidden = true;
+
+        if (!state.estimateDone) {
+          renderEstimateStep(ok, summary);
+          return;
+        }
+        revealResultAndNext(ok, summary);
+      }
+
+      function renderEstimateStep(ok, summary) {
+        const exact = state.task.exactProduct;
+        const est = state.chosenProduct ?? state.task.roundedProduct;
+        const rel = Math.abs(est - exact) / Math.max(Math.abs(exact), 1e-9);
+        const pct = Math.round(rel * 100);
+        const expectedDir = est >= exact ? 'over' : 'under';
+
+        function bonusPointsForRel(r) {
+          if (r < 0.05) return 5;
+          if (r < 0.10) return 3;
+          if (r < 0.15) return 2;
+          if (r < 0.20) return 1;
+          return 0;
+        }
+
+        const area = $('estimateArea');
+        area.hidden = false;
+        area.innerHTML = `
+          <div class="step-label">Schritt 3 · Abschätzen</div>
+          <div class="small lbl">Liegt dein Überschlag (${fmt(est)}) eher über oder unter dem exakten Produkt?</div>
+          <div class="row">
+            <button type="button" class="chip chip--sm" data-estimate="over">Eher größer (zu hoch)</button>
+            <button type="button" class="chip chip--sm" data-estimate="under">Eher kleiner (zu niedrig)</button>
+          </div>
+          <div id="estimateResult" class="xs mute"></div>
+        `;
+
+        area.querySelectorAll('[data-estimate]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (state.estimateDone) return;
+            state.estimateDone = true;
+            state.bonusDone = true;
+            const hit = btn.dataset.estimate === expectedDir;
+            area.querySelectorAll('[data-estimate]').forEach((b) => (b.disabled = true));
+            btn.classList.add(hit ? 'is-ok' : 'is-bad');
+
+            const infoSuffix = `Abweichung: ${pct} % (Exakt: ${fmt(exact)}, Überschlag: ${fmt(est)}).`;
+            const resEl = $('estimateResult');
+            if (hit) {
+              const pts = bonusPointsForRel(rel);
+              if (pts > 0) {
+                state.points += pts;
+                updateStats();
+                resEl.textContent = `+${pts} Zusatzpunkt${pts === 1 ? '' : 'e'}! ${infoSuffix}`;
+              } else {
+                resEl.textContent = `Richtung stimmt, aber 0 Pluspunkte (Abweichung ≥ 20 %). ${infoSuffix}`;
+              }
+            } else {
+              resEl.textContent = `Kein Abzug. ${infoSuffix}`;
+            }
+
+            const pending = state.pendingFinish || { ok, summary };
+            revealResultAndNext(pending.ok, pending.summary);
+          });
+        });
+
+        try { area.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+      }
+
+      function revealResultAndNext(ok, summary) {
         const t = state.task;
         const notesHtml = state.chosenNotes.map((n) => `<div class="chain-step">${n}</div>`).join('');
 
@@ -975,8 +991,11 @@
           </div>
         `;
 
-        if (ok && !state.bonusDone) renderBonus();
-        $('nextBtn').hidden = false;
+        const nextBtn = $('nextBtn');
+        nextBtn.hidden = false;
+        nextBtn.disabled = false;
+        nextBtn.removeAttribute('style');
+        try { nextBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
       }
 
       function renderBonus() {
@@ -1087,33 +1106,7 @@
       });
 
 
-      // ==== 3 Design-Themes über einen Button ====
-      const THEMES = [
-        { id: 'light',    label: '🎨 Theme: Hell' },
-        { id: 'dark',     label: '🌙 Theme: Dunkel' },
-        { id: 'contrast', label: '⚡ Theme: Kontrast' }
-      ];
-      let themeIdx = 0;
-      try {
-        const saved = localStorage.getItem('mathportal_theme');
-        const found = THEMES.findIndex((t) => t.id === saved);
-        if (found >= 0) themeIdx = found;
-      } catch (_) {}
-
-      function applyTheme(idx) {
-        themeIdx = (idx + THEMES.length) % THEMES.length;
-        const t = THEMES[themeIdx];
-        document.documentElement.setAttribute('data-theme', t.id);
-        const btn = $('themeCycleBtn');
-        if (btn) btn.textContent = t.label;
-        try { localStorage.setItem('mathportal_theme', t.id); } catch (_) {}
-      }
-      if ($('themeCycleBtn')) {
-        $('themeCycleBtn').addEventListener('click', () => applyTheme(themeIdx + 1));
-      }
-
       window.addEventListener('DOMContentLoaded', () => {
-        applyTheme(themeIdx);
         ensureFallbackHeader();
         startNewTask();
       });
