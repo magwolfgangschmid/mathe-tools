@@ -7,76 +7,20 @@
   <link id="portalCss" rel="stylesheet" href="../../shared/style.css">
   <script id="portalJs" src="../../shared/components.js"></script>
   <style>
-    .task-line {
-      font-size: clamp(1.3rem, 4vw, 1.9rem);
-      font-weight: 800;
-      text-align: center;
-      letter-spacing: 0.02em;
-      padding: 0.35rem 0;
-    }
-    .step-box {
-      background: var(--soft, #e3ecea);
-      border-radius: var(--radius-sm, 10px);
-      padding: 0.75rem 1rem;
-      font-size: 1rem;
-      line-height: 1.5;
-    }
-    .step-label {
-      font-weight: 700;
-      color: var(--mute, #52686d);
-      font-size: 0.78rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 0.25rem;
-    }
-    .option .k {
-      opacity: 0.65;
-      margin-right: 0.5em;
-      font-size: 0.85em;
-    }
-    .round-inputs {
-      display: flex;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      align-items: flex-end;
-    }
-    .round-inputs .field {
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-      flex: 1 1 7.5rem;
-    }
-    .round-inputs .field label {
-      font-size: 0.85rem;
-      color: var(--mute, #52686d);
-      font-weight: 600;
-    }
-    .round-inputs .input {
-      width: 100%;
-      text-align: right;
-    }
-    .bonus-box {
-      border: 1.5px dashed var(--acc, #0b5c61);
-      border-radius: var(--radius-sm, 10px);
-      padding: 0.85rem 1rem;
-      background: var(--card, #ffffff);
-      color: var(--ink, #1b2a4a);
-      display: grid;
-      gap: 0.5rem;
-    }
-    .level-bar {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      flex-wrap: wrap;
-    }
-    .fallback-banner {
-      font-size: 0.82rem;
-      padding: 0.5rem 0.75rem;
-      border-radius: 8px;
-      background: var(--warn-bg, #fcefd9);
-      color: var(--warn, #9a5b13);
-    }
+    .task-line{font-size:clamp(1.3rem,4vw,1.9rem);font-weight:800;text-align:center;letter-spacing:.02em;padding:.35rem 0}
+    .step-box{background:var(--soft,#e3ecea);border-radius:var(--radius-sm,10px);padding:.75rem 1rem;font-size:1rem;line-height:1.5}
+    .step-label{font-weight:700;color:var(--mute,#52686d);font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.25rem}
+    .option .k{opacity:.65;margin-right:.5em;font-size:.85em}
+    .round-inputs{display:flex;gap:.75rem;flex-wrap:wrap;align-items:flex-end}
+    .round-inputs .field{display:flex;flex-direction:column;gap:.25rem;flex:1 1 7.5rem}
+    .round-inputs .field label{font-size:.85rem;color:var(--mute,#52686d);font-weight:600}
+    .round-inputs .input{width:100%;text-align:right}
+    .bonus-box{border:1.5px dashed var(--acc,#0b5c61);border-radius:var(--radius-sm,10px);padding:.85rem 1rem;background:var(--card,#fff);color:var(--ink,#1b2a4a);display:grid;gap:.5rem}
+    .level-bar{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+    .fallback-banner{font-size:.82rem;padding:.5rem .75rem;border-radius:8px;background:var(--warn-bg,#fcefd9);color:var(--warn,#9a5b13)}
+    .score-line{display:flex;justify-content:space-between;gap:.5rem;font-size:.9rem;padding:.25rem .5rem;border-radius:6px;background:var(--soft,#e3ecea)}
+    .score-line strong{font-variant-numeric:tabular-nums}
+    .score-total{font-weight:800;font-size:1rem;margin-top:.25rem}
   </style>
 </head>
 <body>
@@ -181,7 +125,6 @@
 
       <div id="estimateArea" class="bonus-box" hidden></div>
       <div id="feedbackArea" class="fb-slot"></div>
-      <div id="bonusArea" hidden></div>
 
       <button id="nextBtn" class="btn btn-primary btn-block" type="button" hidden>Weiter (Enter)</button>
     </section>
@@ -190,39 +133,27 @@
   <script>
     (function () {
       'use strict';
-
       const $ = (id) => document.getElementById(id);
 
       function ensureFallbackHeader() {
         const hdr = document.querySelector('app-header');
         if (!hdr || hdr.querySelector('.portal-header')) return;
         $('fallbackNotice').hidden = false;
-        hdr.innerHTML = `
-          <div class="portal-header">
-            <a class="portal-btn" href="../../">←</a>
-            <div class="portal-heading"><div class="portal-title">Überschlag Multiplikation</div></div>
-          </div>
-        `;
+        hdr.innerHTML = '<div class="portal-header"><a class="portal-btn" href="../../">←</a><div class="portal-heading"><div class="portal-title">Überschlag Multiplikation</div></div></div>';
       }
 
       const M = window.MathPortal || {};
       const ui = M.ui || {};
       const keepScroll = (fn) => {
-        if (typeof ui.keepScroll === 'function') {
-          try { return ui.keepScroll(fn); } catch (_) {}
-        }
+        if (typeof ui.keepScroll === 'function') { try { return ui.keepScroll(fn); } catch (_) {} }
         return fn();
       };
       const keepFocus = (fn) => {
-        if (typeof ui.keepFocus === 'function') {
-          try { return ui.keepFocus(fn); } catch (_) {}
-        }
+        if (typeof ui.keepFocus === 'function') { try { return ui.keepFocus(fn); } catch (_) {} }
         return fn();
       };
       const isControl = (el) => {
-        if (typeof ui.isControl === 'function') {
-          try { return ui.isControl(el); } catch (_) {}
-        }
+        if (typeof ui.isControl === 'function') { try { return ui.isControl(el); } catch (_) {} }
         return !!(el && el.closest && el.closest('button, a, input, textarea, select'));
       };
 
@@ -239,29 +170,27 @@
       ];
 
       const state = {
-        decimalGt1: false,
-        decimalLt1: false,
-        factorCount: 2,
-        mode: 'quiz',
-        level: 1,
-        points: 0,
-        streak: 0,
-        correct: 0,
-        total: 0,
-        task: null,
-        taskId: 0,
-        step: 1,
-        chosenRounded: null,
-        chosenProduct: null,
-        chosenNotes: [],
-        bonusDone: false,
-        estimateDone: false,
-        pendingFinish: null,
-        step1BonusPoints: 0,
+        decimalGt1: false, decimalLt1: false, factorCount: 2, mode: 'quiz', level: 1,
+        points: 0, streak: 0, correct: 0, total: 0,
+        task: null, taskId: 0, step: 1,
+        chosenRounded: null, chosenProduct: null, chosenNotes: [],
+        roundBonus: 0,
+        estimateBonus: 0,
+        estimateResolved: false,
+        scoreApplied: false,
+        scoreSnapshot: null,
         helpOpen: false,
         countedThisTask: false,
         recentSignatures: []
       };
+
+      function resetBonusState() {
+        state.roundBonus = 0;
+        state.estimateBonus = 0;
+        state.estimateResolved = false;
+        state.scoreApplied = false;
+        state.scoreSnapshot = null;
+      }
 
       function fmt(n) {
         if (!Number.isFinite(n)) return String(n);
@@ -296,28 +225,64 @@
 
       function stepForFactor(f) {
         if (!Number.isFinite(f) || f <= 0) return 1;
-        const exp = Math.floor(Math.log10(f));
-        return Math.pow(10, exp);
+        return Math.pow(10, Math.floor(Math.log10(f)));
       }
 
       function cleanDec(v) { return Number(v.toPrecision(10)); }
       function roundUp(f, step) { return cleanDec(Math.ceil(f / step - 1e-9) * step); }
       function roundDown(f, step) { return cleanDec(Math.floor(f / step + 1e-9) * step); }
 
+      function computeScore(ok) {
+        const base = ok ? 10 * state.level : 0;
+        const round = state.roundBonus;
+        const estimate = state.estimateBonus;
+        return { base, round, estimate, total: base + round + estimate };
+      }
+
+      function applyScore(ok) {
+        if (state.scoreApplied) return state.scoreSnapshot;
+        if (!state.countedThisTask) {
+          state.total += 1;
+          state.countedThisTask = true;
+          if (ok) {
+            state.correct += 1;
+            state.streak += 1;
+            if (state.streak % 3 === 0 && state.level < 9) state.level += 1;
+          } else {
+            state.streak = 0;
+            if (state.level > 1 && state.total % 4 === 0) state.level -= 1;
+          }
+        }
+        const snap = computeScore(ok);
+        state.points += snap.total;
+        state.scoreApplied = true;
+        state.scoreSnapshot = snap;
+        updateStats();
+        return snap;
+      }
+
+      function renderScoreLines() {
+        const s = state.scoreSnapshot;
+        if (!s) return '';
+        const lines = [];
+        if (s.base > 0)     lines.push(`<div class="score-line"><span>Basis (richtig)</span><strong>+${s.base}</strong></div>`);
+        if (s.round > 0)    lines.push(`<div class="score-line"><span>Rundungs-Bonus (alternative gültige Rundung)</span><strong>+${s.round}</strong></div>`);
+        if (s.estimate > 0) lines.push(`<div class="score-line"><span>Abschätz-Bonus (Richtung korrekt)</span><strong>+${s.estimate}</strong></div>`);
+        if (lines.length === 0) return '';
+        return `<div class="stack-sm" style="margin-top:.5rem">${lines.join('')}<div class="score-total">Summe: +${s.total} Punkte</div></div>`;
+      }
+
       function makeDecimalGt1(cfg) {
         if (Math.random() < 0.35) return randInt(6, Math.max(18, Math.floor(cfg.maxInt * 0.5)));
         const whole = randInt(1, Math.min(25, Math.max(6, Math.floor(cfg.maxInt * 0.2))));
-        const dec = randInt(1, 9);
-        return Math.round((whole + dec / 10) * 10) / 10;
+        return Math.round((whole + randInt(1, 9) / 10) * 10) / 10;
       }
       function makeDecimalLt1() {
         if (Math.random() < 0.2) return pick([0.05, 0.1, 0.5]);
         return randInt(12, 96) / 100;
       }
       function randByDigits(d) {
-        const min = Math.pow(10, d - 1);
-        const max = Math.pow(10, d) - 1;
-        return randInt(min, max);
+        return randInt(Math.pow(10, d - 1), Math.pow(10, d) - 1);
       }
       function makeFactor(cfg) {
         if (state.decimalGt1 && state.decimalLt1) return Math.random() < 0.5 ? makeDecimalGt1(cfg) : makeDecimalLt1();
@@ -469,7 +434,8 @@
         }
         return shuffle(Array.from(set.values()));
       }
-            function taskSignature(factors, rounded) {
+
+      function taskSignature(factors, rounded) {
         const rawSig = factors.map(fmt).slice().sort().join('*');
         const rndSig = rounded.map(fmt).slice().sort().join('*');
         return `${rawSig}|${rndSig}`;
@@ -495,20 +461,14 @@
 
           const sig = taskSignature(factors, res.rounded);
           const candidate = {
-            signature: sig,
-            factors,
-            rounded: res.rounded,
-            notes: res.notes,
-            exactProduct,
-            roundedProduct,
+            signature: sig, factors, rounded: res.rounded, notes: res.notes,
+            exactProduct, roundedProduct,
             step1Options: buildStep1Options(factors, res.rounded, cfg),
             step2Options: buildStep2Options(res.rounded, exactProduct)
           };
-
           if (!fallbackCandidate) fallbackCandidate = candidate;
           if (!recent.has(sig)) return candidate;
         }
-
         if (fallbackCandidate) return fallbackCandidate;
 
         const factors = [48, 21];
@@ -533,17 +493,12 @@
         state.chosenRounded = null;
         state.chosenProduct = null;
         state.chosenNotes = [];
-        state.bonusDone = false;
-        state.estimateDone = false;
-        state.pendingFinish = null;
-        state.step1BonusPoints = 0;
         state.countedThisTask = false;
+        resetBonusState();
 
         $('estimateArea').hidden = true;
         $('estimateArea').innerHTML = '';
         $('feedbackArea').innerHTML = '';
-        $('bonusArea').hidden = true;
-        $('bonusArea').innerHTML = '';
         $('nextBtn').hidden = true;
         $('nextBtn').disabled = false;
         $('manualRoundHints').innerHTML = '';
@@ -581,6 +536,7 @@
             <li>Runde bei 2 Faktoren <strong>gegensinnig</strong> (ein Faktor auf-, der andere ab).</li>
             <li>Bei 3–4 Faktoren sollten mindestens zwei Faktoren gegensinnig gerundet werden.</li>
             <li><strong>Ausnahme mit Hinweis:</strong> Nur 10<sup>k</sup> (z. B. 0,1; 1; 10; 100) oder 5 · 10<sup>k</sup> (z. B. 0,5; 5; 50) dürfen unverändert bleiben.</li>
+            <li><strong>Bonus:</strong> Alternative gültige Rundung +5; korrekte Abschätz-Richtung bis +5 (je nach Abweichung).</li>
           </ul>
         `;
       }
@@ -606,8 +562,7 @@
           wrap.appendChild(field);
         });
       }
-
-      function render() {
+            function render() {
         ensureFallbackHeader();
         syncControls();
         updateStats();
@@ -627,9 +582,6 @@
         $('manualRoundArea').hidden = !showManual1;
         $('manualProdArea').hidden = !showManual2;
 
-        // Schritt 3 / Ergebnis: nur bei step >= 3 sichtbar.
-        // Wichtig: verhindert, dass alte Reste aus vorherigen Tasks sichtbar bleiben,
-        // wenn render() außerhalb von startNewTask() aufgerufen wird (z. B. nach Timeout).
         if (state.step < 3) {
           $('estimateArea').hidden = true;
           $('estimateArea').innerHTML = '';
@@ -681,7 +633,7 @@
 
       function handleStep1Pick(index, taskIdAtClick) {
         if (state.step !== 1) return;
-        if (taskIdAtClick !== state.taskId) return; // stale click
+        if (taskIdAtClick !== state.taskId) return;
         const opt = state.task.step1Options[index];
         if (!opt) return;
         const buttons = Array.from($('step1Options').querySelectorAll('button'));
@@ -695,9 +647,7 @@
           state.task.step2Options = buildStep2Options(state.chosenRounded, state.task.exactProduct);
 
           if (opt.isAltValid) {
-            state.step1BonusPoints = 5;
-            state.points += 5;
-            updateStats();
+            state.roundBonus = 5;
             state.chosenNotes.unshift(`Pluspunkte: Zweite gültige Rundung gewählt (+5 Punkte). Andere Möglichkeit: ${opt.otherLabel}.`);
           } else if (opt.otherLabel) {
             state.chosenNotes.unshift(`Hinweis: Andere gültige gegensinnige Rundung wäre ${opt.otherLabel} (bei Wahl dieser Variante gäbe es +5 Pluspunkte).`);
@@ -713,7 +663,6 @@
           $('feedbackArea').innerHTML = `<div class="feedback feedback--bad"><div class="fb-title">Noch nicht ganz</div><div class="fb-note">${opt.reason}</div></div>`;
           const capturedTaskId = state.taskId;
           setTimeout(() => {
-            // Race-Schutz: nur rendern, wenn wir noch im selben Task und in Schritt 1 sind
             if (state.taskId === capturedTaskId && state.step === 1) render();
           }, 650);
         }
@@ -738,8 +687,6 @@
           buttons[index].classList.add('is-bad');
           const okIdx = state.task.step2Options.findIndex((o) => o.ok);
           if (okIdx >= 0) buttons[okIdx].classList.add('is-ok');
-          // Wichtig: chosenProduct ist der ERWARTETE Wert, nicht die falsche Eingabe.
-          // Sonst würde die "über/unter"-Frage in Schritt 3 auf der falschen Zahl basieren.
           state.chosenProduct = expectedProd;
           finishTask(false, `Passend wäre ${fmt(expectedProd)}.`);
         }
@@ -791,6 +738,7 @@
         state.chosenRounded = values;
         state.chosenNotes = notes;
         state.task.activeRoundedProduct = values.reduce((a, b) => a * b, 1);
+        state.roundBonus = 0; // im manuellen Modus gibt es keinen Rundungs-Bonus (keine Option)
         state.step = 2;
         $('manualRoundHints').innerHTML = '';
         $('feedbackArea').innerHTML = '';
@@ -806,7 +754,6 @@
         const expected = state.task.activeRoundedProduct
           ?? state.chosenRounded.reduce((a, b) => a * b, 1);
         const ok = Math.abs(val - expected) <= Math.max(1e-6, Math.abs(expected) * 0.02);
-        // chosenProduct = erwarteter Wert (für Schritt 3 / Abweichungsrechnung).
         state.chosenProduct = expected;
         if (ok) {
           finishTask(true, `Dein Überschlag ${fmt(val)} stimmt mit ${state.chosenRounded.map(fmt).join(' · ')} überein.`);
@@ -817,31 +764,14 @@
 
       function finishTask(ok, summary) {
         state.step = 3;
-        if (!state.countedThisTask) {
-          state.total += 1;
-          state.countedThisTask = true;
-          if (ok) {
-            state.correct += 1;
-            state.streak += 1;
-            state.points += 10 * state.level;
-            if (state.streak % 3 === 0 && state.level < 9) state.level += 1;
-          } else {
-            state.streak = 0;
-            if (state.level > 1 && state.total % 4 === 0) state.level -= 1;
-          }
-        }
-        updateStats();
-
+        applyScore(ok);
         state.pendingFinish = { ok, summary };
+
         $('feedbackArea').innerHTML = '';
-        $('bonusArea').hidden = true;
-        $('bonusArea').innerHTML = '';
         $('nextBtn').hidden = true;
         $('nextBtn').disabled = true;
 
-        // Wichtig: Wenn estimateDone bereits true ist (z. B. durch Doppelaufruf),
-        // #estimateArea ausblenden und direkt Ergebnis zeigen.
-        if (state.estimateDone) {
+        if (state.estimateResolved) {
           $('estimateArea').hidden = true;
           $('estimateArea').innerHTML = '';
           revealResultAndNext(ok, summary);
@@ -850,21 +780,20 @@
         renderEstimateStep(ok, summary);
       }
 
+      function bonusPointsForRel(r) {
+        if (r < 0.05) return 5;
+        if (r < 0.10) return 3;
+        if (r < 0.15) return 2;
+        if (r < 0.20) return 1;
+        return 0;
+      }
+
       function renderEstimateStep(ok, summary) {
         const exact = state.task.exactProduct;
-        // Erwarteter Überschlag (nicht evtl. falsche Nutzereingabe):
         const est = state.task.activeRoundedProduct ?? state.task.roundedProduct;
         const rel = Math.abs(est - exact) / Math.max(Math.abs(exact), 1e-9);
         const pct = Math.round(rel * 100);
         const expectedDir = est >= exact ? 'over' : 'under';
-
-        function bonusPointsForRel(r) {
-          if (r < 0.05) return 5;
-          if (r < 0.10) return 3;
-          if (r < 0.15) return 2;
-          if (r < 0.20) return 1;
-          return 0;
-        }
 
         const area = $('estimateArea');
         area.hidden = false;
@@ -880,20 +809,28 @@
 
         area.querySelectorAll('[data-estimate]').forEach((btn) => {
           btn.addEventListener('click', () => {
-            if (state.estimateDone) return;
-            state.estimateDone = true;
-            state.bonusDone = true;
+            if (state.estimateResolved) return;
+            state.estimateResolved = true;
             const hit = btn.dataset.estimate === expectedDir;
             area.querySelectorAll('[data-estimate]').forEach((b) => (b.disabled = true));
             btn.classList.add(hit ? 'is-ok' : 'is-bad');
 
+            const pts = hit ? bonusPointsForRel(rel) : 0;
+            state.estimateBonus = pts;
+            // estimateBonus nachträglich in den Snapshot übernehmen und Punkte gutschreiben
+            if (pts > 0) {
+              state.points += pts;
+              if (state.scoreSnapshot) {
+                state.scoreSnapshot.estimate = pts;
+                state.scoreSnapshot.total += pts;
+              }
+              updateStats();
+            }
+
             const infoSuffix = `Abweichung: ${pct} % (Exakt: ${fmt(exact)}, Überschlag: ${fmt(est)}).`;
             const resEl = $('estimateResult');
             if (hit) {
-              const pts = bonusPointsForRel(rel);
               if (pts > 0) {
-                state.points += pts;
-                updateStats();
                 resEl.textContent = `+${pts} Zusatzpunkt${pts === 1 ? '' : 'e'}! ${infoSuffix}`;
               } else {
                 resEl.textContent = `Richtung stimmt, aber 0 Pluspunkte (Abweichung ≥ 20 %). ${infoSuffix}`;
@@ -919,6 +856,7 @@
             <div class="fb-title">${ok ? 'Richtig!' : 'Nicht ganz'}</div>
             <div class="fb-note">${summary}</div>
             ${notesHtml}
+            ${renderScoreLines()}
             <details class="guide">
               <summary>Rechenweg &amp; Kontrollwert</summary>
               <div class="steps-card">
@@ -954,12 +892,9 @@
         }));
       });
 
-      // Toolbar-Event: components.js feuert "modechange" (ohne Bindestrich) mit { mode }.
-      // Kein "level" im Detail – Stufe bleibt über die data-level-Buttons.
       document.addEventListener('modechange', (e) => {
         const m = e?.detail?.mode;
         if (m !== 'manual' && m !== 'adaptive') return;
-        // adaptiv = unsere Automatik (Quiz bleibt), manual = Selbst runden & rechnen
         const nextMode = m === 'manual' ? 'manual' : 'quiz';
         if (nextMode === state.mode) return;
         keepScroll(() => { state.mode = nextMode; startNewTask(); });
