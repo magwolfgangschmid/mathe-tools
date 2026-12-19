@@ -200,10 +200,13 @@
         </div>
       </div>
 
-      <!-- Feedback / Schritt 3 -->
+      <!-- Schritt 3: Abschätzen (Kompensations-Check) -->
+      <div id="estimateArea" class="bonus-box" hidden></div>
+
+      <!-- Feedback / Kontrollwert -->
       <div id="feedbackArea" class="fb-slot"></div>
 
-      <!-- Bonus: Kompensations-Check -->
+      <!-- Bonus (Kompatibilitäts-Slot, falls direkt genutzt) -->
       <div id="bonusArea" hidden></div>
 
       <!-- Weiter -->
@@ -279,6 +282,8 @@
         chosenProduct: null,
         chosenNotes: [],
         bonusDone: false,
+        estimateDone: false,
+        pendingFinish: null,
         step1BonusPoints: 0,
         helpOpen: false,
         countedThisTask: false,
@@ -629,13 +634,18 @@
         state.chosenProduct = null;
         state.chosenNotes = [];
         state.bonusDone = false;
+        state.estimateDone = false;
+        state.pendingFinish = null;
         state.step1BonusPoints = 0;
         state.countedThisTask = false;
 
+        $('estimateArea').hidden = true;
+        $('estimateArea').innerHTML = '';
         $('feedbackArea').innerHTML = '';
         $('bonusArea').hidden = true;
         $('bonusArea').innerHTML = '';
         $('nextBtn').hidden = true;
+        $('nextBtn').disabled = false;
         $('manualRoundHints').innerHTML = '';
         $('manualProdInput').value = '';
         render();
@@ -887,6 +897,79 @@
         }
         updateStats();
 
+        state.pendingFinish = { ok, summary };
+        $('feedbackArea').innerHTML = '';
+        $('bonusArea').hidden = true;
+        $('bonusArea').innerHTML = '';
+        $('nextBtn').hidden = true;
+
+        if (!state.estimateDone) {
+          renderEstimateStep(ok, summary);
+          return;
+        }
+        revealResultAndNext(ok, summary);
+      }
+
+      function renderEstimateStep(ok, summary) {
+        const exact = state.task.exactProduct;
+        const est = state.chosenProduct ?? state.task.roundedProduct;
+        const rel = Math.abs(est - exact) / Math.max(Math.abs(exact), 1e-9);
+        const pct = Math.round(rel * 100);
+        const expectedDir = est >= exact ? 'over' : 'under';
+
+        function bonusPointsForRel(r) {
+          if (r < 0.05) return 5;
+          if (r < 0.10) return 3;
+          if (r < 0.15) return 2;
+          if (r < 0.20) return 1;
+          return 0;
+        }
+
+        const area = $('estimateArea');
+        area.hidden = false;
+        area.innerHTML = `
+          <div class="step-label">Schritt 3 · Abschätzen</div>
+          <div class="small lbl">Liegt dein Überschlag (${fmt(est)}) eher über oder unter dem exakten Produkt?</div>
+          <div class="row">
+            <button type="button" class="chip chip--sm" data-estimate="over">Eher größer (zu hoch)</button>
+            <button type="button" class="chip chip--sm" data-estimate="under">Eher kleiner (zu niedrig)</button>
+          </div>
+          <div id="estimateResult" class="xs mute"></div>
+        `;
+
+        area.querySelectorAll('[data-estimate]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (state.estimateDone) return;
+            state.estimateDone = true;
+            state.bonusDone = true;
+            const hit = btn.dataset.estimate === expectedDir;
+            area.querySelectorAll('[data-estimate]').forEach((b) => (b.disabled = true));
+            btn.classList.add(hit ? 'is-ok' : 'is-bad');
+
+            const infoSuffix = `Abweichung: ${pct} % (Exakt: ${fmt(exact)}, Überschlag: ${fmt(est)}).`;
+            const resEl = $('estimateResult');
+            if (hit) {
+              const pts = bonusPointsForRel(rel);
+              if (pts > 0) {
+                state.points += pts;
+                updateStats();
+                resEl.textContent = `+${pts} Zusatzpunkt${pts === 1 ? '' : 'e'}! ${infoSuffix}`;
+              } else {
+                resEl.textContent = `Richtung stimmt, aber 0 Pluspunkte (Abweichung ≥ 20 %). ${infoSuffix}`;
+              }
+            } else {
+              resEl.textContent = `Kein Abzug. ${infoSuffix}`;
+            }
+
+            const pending = state.pendingFinish || { ok, summary };
+            revealResultAndNext(pending.ok, pending.summary);
+          });
+        });
+
+        try { area.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+      }
+
+      function revealResultAndNext(ok, summary) {
         const t = state.task;
         const notesHtml = state.chosenNotes.map((n) => `<div class="chain-step">${n}</div>`).join('');
 
@@ -908,8 +991,11 @@
           </div>
         `;
 
-        if (ok && !state.bonusDone) renderBonus();
-        $('nextBtn').hidden = false;
+        const nextBtn = $('nextBtn');
+        nextBtn.hidden = false;
+        nextBtn.disabled = false;
+        nextBtn.removeAttribute('style');
+        try { nextBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
       }
 
       function renderBonus() {
