@@ -55,35 +55,6 @@
       width: 100%;
       text-align: right;
     }
-    .alt-box {
-      border: 1.5px solid var(--border, #d0dde0);
-      border-radius: var(--radius-sm, 10px);
-      padding: 0.85rem 1rem;
-      background: var(--soft, #e3ecea);
-      display: grid;
-      gap: 0.6rem;
-    }
-    .alt-grid {
-      display: flex;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      align-items: flex-end;
-    }
-    .alt-grid .field {
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-      flex: 1 1 7.5rem;
-    }
-    .alt-grid .field label {
-      font-size: 0.85rem;
-      color: var(--mute, #52686d);
-      font-weight: 600;
-    }
-    .alt-grid .input {
-      width: 100%;
-      text-align: right;
-    }
     .bonus-box {
       border: 1.5px dashed var(--acc, #0b5c61);
       border-radius: var(--radius-sm, 10px);
@@ -106,6 +77,69 @@
       color: var(--warn, #9a5b13);
     }
 
+    /* 3 Design-Themes über einen Button umschaltbar */
+    :root[data-theme="light"] {
+      --bg: #f4f7f6;
+      --card: #ffffff;
+      --soft: #e3ecea;
+      --text: #182b2e;
+      --mute: #52686d;
+      --acc: #0b5c61;
+      --acc-text: #ffffff;
+      --border: #d0dde0;
+      --warn-bg: #fcefd9;
+      --warn: #9a5b13;
+    }
+    :root[data-theme="dark"] {
+      --bg: #0f1719;
+      --card: #182428;
+      --soft: #223238;
+      --text: #eaf2f4;
+      --mute: #9bb1b6;
+      --acc: #38b2ac;
+      --acc-text: #062120;
+      --border: #2c4047;
+      --warn-bg: #3d2c14;
+      --warn: #fbbf24;
+    }
+    :root[data-theme="contrast"] {
+      --bg: #000000;
+      --card: #111111;
+      --soft: #1f1f1f;
+      --text: #ffffff;
+      --mute: #e5e7eb;
+      --acc: #ffd60a;
+      --acc-text: #000000;
+      --border: #ffd60a;
+      --warn-bg: #332b00;
+      --warn: #ffd60a;
+    }
+    body {
+      background: var(--bg, #f4f7f6);
+      color: var(--text, #182b2e);
+    }
+    .card {
+      background: var(--card, #ffffff);
+      color: var(--text, #182b2e);
+      border-color: var(--border, #d0dde0);
+    }
+    .chip, .option, .btn-ghost {
+      color: var(--text, #182b2e);
+    }
+    .chip.is-active, .btn-primary {
+      background: var(--acc, #0b5c61);
+      color: var(--acc-text, #ffffff);
+      border-color: var(--acc, #0b5c61);
+    }
+    .theme-row {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .theme-btn {
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -116,6 +150,11 @@
     <section class="card pad-lg stack">
       <div id="fallbackNotice" class="fallback-banner" hidden>
         Hinweis: Shared-Dateien (<code>../../shared/style.css</code> / <code>components.js</code>) wurden in dieser Umgebung nicht geladen – Fallback-Darstellung aktiv.
+      </div>
+
+      <!-- Design-Theme (3 Themes über 1 Button) -->
+      <div class="theme-row">
+        <button id="themeCycleBtn" class="chip chip--sm theme-btn" type="button" title="Design-Theme wechseln">🎨 Theme: Hell</button>
       </div>
 
       <!-- Steuerung -->
@@ -208,18 +247,6 @@
         <div id="manualRoundHints" class="stack-sm"></div>
         <div class="row">
           <button id="manualCheckBtn" class="btn btn-primary" type="button">Rundungen prüfen (Enter)</button>
-        </div>
-      </div>
-
-      <!-- Manual: Zweite Rundungsvariante nach Schritt 1 -->
-      <div id="manualAltRoundArea" class="alt-box" hidden>
-        <div class="step-label">Zusatz nach Schritt 1 · Zweite Rundungsvariante (+5 Pluspunkte)</div>
-        <div id="manualAltRoundPrompt" class="small"></div>
-        <div class="alt-grid" id="manualAltRoundInputs"></div>
-        <div id="manualAltRoundHints" class="xs mute"></div>
-        <div class="row">
-          <button id="manualAltCheckBtn" class="btn btn-ghost chip--sm" type="button">Zweite Variante prüfen &amp; weiter</button>
-          <button id="manualAltSkipBtn" class="chip chip--sm" type="button">Ohne 2. Variante zu Schritt 2</button>
         </div>
       </div>
 
@@ -319,13 +346,6 @@
         chosenProduct: null,
         chosenNotes: [],
         bonusDone: false,
-        altDone: false,
-        altRounded: null,
-        altProduct: null,
-        manualAltPending: false,
-        manualAltDone: false,
-        manualAltRounded: null,
-        manualAltProduct: null,
         step1BonusPoints: 0,
         helpOpen: false,
         countedThisTask: false,
@@ -676,13 +696,6 @@
         state.chosenProduct = null;
         state.chosenNotes = [];
         state.bonusDone = false;
-        state.altDone = false;
-        state.altRounded = null;
-        state.altProduct = null;
-        state.manualAltPending = false;
-        state.manualAltDone = false;
-        state.manualAltRounded = null;
-        state.manualAltProduct = null;
         state.step1BonusPoints = 0;
         state.countedThisTask = false;
 
@@ -760,11 +773,9 @@
         $('taskLine').textContent = t.factors.map(fmt).join(' · ') + ' ≈ ?';
 
         const isQuiz = state.mode === 'quiz';
-        const showManualAlt = !isQuiz && state.step === 1 && state.manualAltPending;
         $('step1Area').hidden = !(isQuiz && state.step === 1);
         $('step2Area').hidden = !(isQuiz && state.step === 2);
-        $('manualRoundArea').hidden = !(!isQuiz && state.step === 1 && !showManualAlt);
-        $('manualAltRoundArea').hidden = !showManualAlt;
+        $('manualRoundArea').hidden = !(!isQuiz && state.step === 1);
         $('manualProdArea').hidden = !(!isQuiz && state.step === 2);
 
         if (isQuiz && state.step === 1) {
@@ -904,121 +915,10 @@
 
         state.chosenRounded = values;
         state.chosenNotes = notes;
-        state.manualAltPending = true;
-        state.manualAltDone = false;
-        $('manualRoundHints').innerHTML = '';
-        $('feedbackArea').innerHTML = `<div class="feedback feedback--ok"><div class="fb-title">Schritt 1 gültig!</div><div class="fb-note">Gewählt: ${values.map(fmt).join(' · ')}. Optional kannst du jetzt eine zweite gegensinnige Variante bestimmen.</div></div>`;
-        renderManualAltInputs();
-        render();
-      }
-
-      function renderManualAltInputs() {
-        const wrap = $('manualAltRoundInputs');
-        wrap.innerHTML = '';
-        const factors = state.task.factors;
-        const suggestedAlt = buildAlternateOpposingRounding(factors, state.chosenRounded || state.task.rounded);
-        $('manualAltRoundPrompt').textContent =
-          `Erste Rundung: ${state.chosenRounded.map(fmt).join(' · ')}. Gib optional eine zweite gültige gegensinnige Rundung ein oder wechsle direkt zu Schritt 2.`;
-
-        factors.forEach((f, i) => {
-          const field = document.createElement('div');
-          field.className = 'field';
-          const lbl = document.createElement('label');
-          lbl.htmlFor = `manualAltInput_${i}`;
-          lbl.textContent = `Faktor ${i + 1} (${fmt(f)})`;
-          const inp = document.createElement('input');
-          inp.id = `manualAltInput_${i}`;
-          inp.className = 'input';
-          inp.type = 'text';
-          inp.inputMode = 'decimal';
-          inp.autocomplete = 'off';
-          inp.placeholder = suggestedAlt ? fmt(suggestedAlt[i]) : fmt(state.task.rounded[i]);
-          field.appendChild(lbl);
-          field.appendChild(inp);
-          wrap.appendChild(field);
-        });
-        $('manualAltRoundHints').textContent = '';
-        keepFocus(() => {
-          const first = $('manualAltInput_0');
-          if (first) first.focus();
-        });
-      }
-
-      function proceedManualToStep2(noteMsg) {
-        state.manualAltPending = false;
         state.step = 2;
-        if (noteMsg) {
-          state.chosenNotes.unshift(noteMsg);
-          $('feedbackArea').innerHTML = `<div class="feedback feedback--ok"><div class="fb-title">Zweite Variante übernommen!</div><div class="fb-note">${noteMsg}</div></div>`;
-        }
+        $('manualRoundHints').innerHTML = '';
+        $('feedbackArea').innerHTML = '';
         render();
-      }
-
-      function validateManualAltRoundings() {
-        if (state.manualAltDone) {
-          proceedManualToStep2();
-          return;
-        }
-        const factors = state.task.factors;
-        const vals = [];
-        for (let i = 0; i < factors.length; i++) {
-          const v = parseNum($(`manualAltInput_${i}`).value);
-          if (!Number.isFinite(v) || v <= 0) {
-            $('manualAltRoundHints').textContent = `Bitte bei Faktor ${i + 1} eine gültige positive Zahl eingeben.`;
-            $('manualAltRoundHints').className = 'xs hint is-bad';
-            return;
-          }
-          vals.push(v);
-        }
-
-        const dirs = [];
-        for (let i = 0; i < factors.length; i++) {
-          const f = factors[i];
-          const r = vals[i];
-          const diff = r - f;
-          const step = stepForFactor(f);
-          const rDown = roundDown(f, step);
-          const rUp = roundUp(f, step);
-          if (Math.abs(diff) < 1e-9) {
-            if (!isAllowedException(f)) {
-              $('manualAltRoundHints').textContent = `Faktor ${fmt(f)} darf nicht unverändert bleiben (Ausnahme nur für 10^k oder 5 · 10^k).`;
-              $('manualAltRoundHints').className = 'xs hint is-bad';
-              return;
-            }
-            dirs.push(0);
-          } else {
-            const validPlace = Math.abs(r - rDown) < 1e-9 || Math.abs(r - rUp) < 1e-9;
-            if (!validPlace) {
-              $('manualAltRoundHints').textContent = `Faktor ${fmt(f)} bitte auf die höchste Stelle runden (${fmt(rDown)} oder ${fmt(rUp)}).`;
-              $('manualAltRoundHints').className = 'xs hint is-bad';
-              return;
-            }
-            dirs.push(diff > 0 ? 1 : -1);
-          }
-        }
-
-        if (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0)) {
-          $('manualAltRoundHints').textContent = 'Bitte gegensinnig runden: mindestens einen Faktor auf- und einen abrunden.';
-          $('manualAltRoundHints').className = 'xs hint is-warn';
-          return;
-        }
-
-        if (state.chosenRounded && sameRoundingSet(vals, state.chosenRounded)) {
-          $('manualAltRoundHints').textContent = 'Das ist dieselbe Rundung wie in Schritt 1 – bitte eine andere Variante angeben.';
-          $('manualAltRoundHints').className = 'xs hint is-warn';
-          return;
-        }
-
-        const altProd = vals.reduce((a, b) => a * b, 1);
-        state.manualAltDone = true;
-        state.manualAltRounded = vals;
-        state.manualAltProduct = altProd;
-        state.points += 5;
-        updateStats();
-
-        proceedManualToStep2(
-          `+5 Pluspunkte! Zweite Rundungsvariante: ${vals.map(fmt).join(' · ')} (≈ ${fmt(altProd)}).`
-        );
       }
 
       function validateManualProduct() {
@@ -1079,168 +979,28 @@
         $('nextBtn').hidden = false;
       }
 
-      function deviationBonusPoints(rel) {
-        if (rel < 0.05) return 5;
-        if (rel < 0.10) return 3;
-        if (rel < 0.15) return 2;
-        if (rel < 0.20) return 1;
-        return 0;
-      }
-
-      function sameRoundingSet(a, b) {
-        if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-        const sa = a.map((v) => Number(v.toFixed(6))).sort((x, y) => x - y);
-        const sb = b.map((v) => Number(v.toFixed(6))).sort((x, y) => x - y);
-        return sa.every((v, i) => Math.abs(v - sb[i]) < 1e-6);
-      }
-
-      function renderAltRoundingBox() {
-        const area = $('bonusArea');
-        if (area.querySelector('.alt-box')) return;
-
-        const factors = state.task.factors;
-        const suggestedAlt = buildAlternateOpposingRounding(factors, state.chosenRounded || state.task.rounded);
-        const altWrap = document.createElement('div');
-        altWrap.className = 'alt-box';
-        altWrap.innerHTML = `
-          <div class="small lbl">Zusatz (+5 Pluspunkte): Bestimme auch eine zweite gültige gegensinnige Rundung</div>
-          <div class="alt-grid" id="altRoundInputs"></div>
-          <div class="row">
-            <button type="button" class="btn btn-ghost chip--sm" id="altCheckBtn">Zweite Variante prüfen</button>
-            <button type="button" class="chip chip--sm" id="altSkipBtn">Überspringen</button>
-          </div>
-          <div id="altResult" class="xs mute"></div>
-        `;
-        area.appendChild(altWrap);
-
-        const inputsHost = $('altRoundInputs');
-        factors.forEach((f, i) => {
-          const field = document.createElement('div');
-          field.className = 'field';
-          const lbl = document.createElement('label');
-          lbl.htmlFor = `altRoundInput_${i}`;
-          lbl.textContent = `Faktor ${i + 1} (${fmt(f)})`;
-          const inp = document.createElement('input');
-          inp.id = `altRoundInput_${i}`;
-          inp.className = 'input';
-          inp.type = 'text';
-          inp.inputMode = 'decimal';
-          inp.autocomplete = 'off';
-          inp.placeholder = suggestedAlt ? fmt(suggestedAlt[i]) : fmt(state.task.rounded[i]);
-          field.appendChild(lbl);
-          field.appendChild(inp);
-          inputsHost.appendChild(field);
-        });
-
-        const finishAltUi = (msg, ok) => {
-          state.altDone = true;
-          inputsHost.querySelectorAll('input').forEach((inp) => (inp.disabled = true));
-          $('altCheckBtn').disabled = true;
-          $('altSkipBtn').disabled = true;
-          const res = $('altResult');
-          res.textContent = msg;
-          res.className = ok ? 'xs hint is-ok' : 'xs mute';
-        };
-
-        $('altSkipBtn').addEventListener('click', () => {
-          if (state.altDone) return;
-          const hint = suggestedAlt ? `Mögliche zweite Variante wäre: ${suggestedAlt.map(fmt).join(' · ')}.` : '';
-          finishAltUi(`Übersprungen. ${hint}`.trim(), false);
-        });
-
-        $('altCheckBtn').addEventListener('click', () => {
-          if (state.altDone) return;
-          const vals = [];
-          for (let i = 0; i < factors.length; i++) {
-            const v = parseNum($(`altRoundInput_${i}`).value);
-            if (!Number.isFinite(v) || v <= 0) {
-              $('altResult').textContent = `Bitte bei Faktor ${i + 1} eine gültige positive Zahl eingeben.`;
-              $('altResult').className = 'xs hint is-bad';
-              return;
-            }
-            vals.push(v);
-          }
-
-          const dirs = [];
-          for (let i = 0; i < factors.length; i++) {
-            const f = factors[i];
-            const r = vals[i];
-            const diff = r - f;
-            const step = stepForFactor(f);
-            const rDown = roundDown(f, step);
-            const rUp = roundUp(f, step);
-            if (Math.abs(diff) < 1e-9) {
-              if (!isAllowedException(f)) {
-                $('altResult').textContent = `Faktor ${fmt(f)} darf nicht unverändert bleiben (Ausnahme nur für 10^k oder 5 · 10^k).`;
-                $('altResult').className = 'xs hint is-bad';
-                return;
-              }
-              dirs.push(0);
-            } else {
-              const validPlace = Math.abs(r - rDown) < 1e-9 || Math.abs(r - rUp) < 1e-9;
-              if (!validPlace) {
-                $('altResult').textContent = `Faktor ${fmt(f)} bitte auf die höchste Stelle runden (${fmt(rDown)} oder ${fmt(rUp)}).`;
-                $('altResult').className = 'xs hint is-bad';
-                return;
-              }
-              dirs.push(diff > 0 ? 1 : -1);
-            }
-          }
-
-          if (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0)) {
-            $('altResult').textContent = 'Bitte gegensinnig runden: mindestens einen Faktor auf- und einen abrunden.';
-            $('altResult').className = 'xs hint is-warn';
-            return;
-          }
-
-          if (state.chosenRounded && sameRoundingSet(vals, state.chosenRounded)) {
-            $('altResult').textContent = 'Das ist dieselbe Rundung wie bereits gewählt – bitte eine andere Variante angeben.';
-            $('altResult').className = 'xs hint is-warn';
-            return;
-          }
-
-          const altProd = vals.reduce((a, b) => a * b, 1);
-          const exact = state.task.exactProduct;
-          const altRel = Math.abs(altProd - exact) / Math.max(Math.abs(exact), 1e-9);
-          const altPct = Math.round(altRel * 100);
-          const curEst = state.chosenProduct ?? state.task.roundedProduct;
-          const curRel = Math.abs(curEst - exact) / Math.max(Math.abs(exact), 1e-9);
-          const curPct = Math.round(curRel * 100);
-
-          state.altRounded = vals;
-          state.altProduct = altProd;
-          state.points += 5;
-          updateStats();
-
-          const cmp = altPct < curPct
-            ? `Genauer als deine erste Variante (${altPct}% vs. ${curPct}%).`
-            : (altPct > curPct
-              ? `Etwas weiter weg als deine erste Variante (${altPct}% vs. ${curPct}%).`
-              : `Gleich genau wie deine erste Variante (${altPct}%).`);
-
-          finishAltUi(
-            `+5 Pluspunkte! Zweite Variante: ${vals.map(fmt).join(' · ')} ≈ ${fmt(altProd)} (Abweichung: ${altPct}%). ${cmp}`,
-            true
-          );
-        });
-      }
-
       function renderBonus() {
         const exact = state.task.exactProduct;
         const est = state.chosenProduct ?? state.task.roundedProduct;
         const rel = Math.abs(est - exact) / Math.max(Math.abs(exact), 1e-9);
         const pct = Math.round(rel * 100);
-        const expectedDir = rel <= 0.02 ? 'equal' : (est > exact ? 'over' : 'under');
-        const bonusPts = deviationBonusPoints(rel);
+        const expectedDir = est >= exact ? 'over' : 'under';
+
+        function bonusPointsForRel(r) {
+          if (r < 0.05) return 5;
+          if (r < 0.10) return 3;
+          if (r < 0.15) return 2;
+          if (r < 0.20) return 1;
+          return 0;
+        }
 
         $('bonusArea').hidden = false;
         $('bonusArea').innerHTML = `
           <div class="bonus-box">
-            <div class="small lbl">Bonus (Richtungs-Check + Abweichungs-Pluspunkte bis +5): Liegt dein Überschlag eher über oder unter dem exakten Produkt?</div>
+            <div class="small lbl">Bonus (bis +5 Punkte): Liegt dein Überschlag eher über oder unter dem exakten Produkt?</div>
             <div class="row">
               <button type="button" class="chip chip--sm" data-bonus="over">Eher größer (zu hoch)</button>
               <button type="button" class="chip chip--sm" data-bonus="under">Eher kleiner (zu niedrig)</button>
-              <button type="button" class="chip chip--sm" data-bonus="equal">Fast genau gleich</button>
             </div>
             <div id="bonusResult" class="xs mute"></div>
           </div>
@@ -1253,14 +1013,19 @@
             const hit = btn.dataset.bonus === expectedDir;
             $('bonusArea').querySelectorAll('[data-bonus]').forEach((b) => (b.disabled = true));
             btn.classList.add(hit ? 'is-ok' : 'is-bad');
-            if (bonusPts > 0) {
-              state.points += bonusPts;
-              updateStats();
+            const infoSuffix = `Abweichung: ${pct} % (Exakt: ${fmt(exact)}, Überschlag: ${fmt(est)}).`;
+            if (hit) {
+              const pts = bonusPointsForRel(rel);
+              if (pts > 0) {
+                state.points += pts;
+                updateStats();
+                $('bonusResult').textContent = `+${pts} Zusatzpunkt${pts === 1 ? '' : 'e'}! ${infoSuffix}`;
+              } else {
+                $('bonusResult').textContent = `Richtung stimmt, aber 0 Pluspunkte (Abweichung ≥ 20 %). ${infoSuffix}`;
+              }
+            } else {
+              $('bonusResult').textContent = `Kein Abzug. ${infoSuffix}`;
             }
-            const dirText = hit ? 'Richtung stimmt.' : 'Richtung nicht ganz getroffen.';
-            const ptText = bonusPts === 1 ? '+1 Pluspunkt' : `+${bonusPts} Pluspunkte`;
-            $('bonusResult').textContent = `${dirText} Abweichung: ${pct}% (${ptText}). Exakt: ${fmt(exact)}, Überschlag: ${fmt(est)}.`;
-            renderAltRoundingBox();
           });
         });
       }
@@ -1290,8 +1055,6 @@
 
       $('helpBtn').addEventListener('click', () => { state.helpOpen = !state.helpOpen; renderHelp(); });
       $('manualCheckBtn').addEventListener('click', () => keepScroll(validateManualRoundings));
-      $('manualAltCheckBtn').addEventListener('click', () => keepScroll(validateManualAltRoundings));
-      $('manualAltSkipBtn').addEventListener('click', () => keepScroll(() => proceedManualToStep2()));
       $('manualProdCheckBtn').addEventListener('click', () => keepScroll(validateManualProduct));
       $('nextBtn').addEventListener('click', () => keepScroll(startNewTask));
 
@@ -1301,10 +1064,7 @@
         if (e.key === 'Enter') {
           if (target && target.tagName === 'INPUT') {
             e.preventDefault();
-            if (state.mode === 'manual' && state.step === 1) {
-              if (state.manualAltPending) validateManualAltRoundings();
-              else validateManualRoundings();
-            }
+            if (state.mode === 'manual' && state.step === 1) validateManualRoundings();
             else if (state.mode === 'manual' && state.step === 2) validateManualProduct();
             return;
           }
@@ -1327,7 +1087,33 @@
       });
 
 
+      // ==== 3 Design-Themes über einen Button ====
+      const THEMES = [
+        { id: 'light',    label: '🎨 Theme: Hell' },
+        { id: 'dark',     label: '🌙 Theme: Dunkel' },
+        { id: 'contrast', label: '⚡ Theme: Kontrast' }
+      ];
+      let themeIdx = 0;
+      try {
+        const saved = localStorage.getItem('mathportal_theme');
+        const found = THEMES.findIndex((t) => t.id === saved);
+        if (found >= 0) themeIdx = found;
+      } catch (_) {}
+
+      function applyTheme(idx) {
+        themeIdx = (idx + THEMES.length) % THEMES.length;
+        const t = THEMES[themeIdx];
+        document.documentElement.setAttribute('data-theme', t.id);
+        const btn = $('themeCycleBtn');
+        if (btn) btn.textContent = t.label;
+        try { localStorage.setItem('mathportal_theme', t.id); } catch (_) {}
+      }
+      if ($('themeCycleBtn')) {
+        $('themeCycleBtn').addEventListener('click', () => applyTheme(themeIdx + 1));
+      }
+
       window.addEventListener('DOMContentLoaded', () => {
+        applyTheme(themeIdx);
         ensureFallbackHeader();
         startNewTask();
       });
