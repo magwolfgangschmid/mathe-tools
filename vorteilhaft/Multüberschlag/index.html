@@ -77,6 +77,15 @@
       color: var(--warn, #9a5b13);
     }
 
+
+    .bonus-box {
+      background: var(--card, #ffffff);
+      color: var(--ink, var(--text, #1b2a4a));
+      border-color: var(--acc, #0b5c61);
+    }
+    #nextBtn {
+      margin-top: 0.25rem;
+    }
   </style>
 </head>
 <body>
@@ -908,7 +917,9 @@
         `;
 
         if (ok && !state.bonusDone) renderBonus();
-        $('nextBtn').hidden = false;
+        const nextBtn = $('nextBtn');
+        nextBtn.hidden = false;
+        nextBtn.disabled = false;
       }
 
       function renderBonus() {
