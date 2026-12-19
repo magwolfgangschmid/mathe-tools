@@ -60,6 +60,7 @@
       border-radius: var(--radius-sm, 10px);
       padding: 0.85rem 1rem;
       background: var(--card, #ffffff);
+      color: var(--ink, var(--text, #1b2a4a));
       display: grid;
       gap: 0.5rem;
     }
@@ -69,20 +70,7 @@
       gap: 0.4rem;
       flex-wrap: wrap;
     }
-    .fallback-banner {
-      font-size: 0.82rem;
-      padding: 0.5rem 0.75rem;
-      border-radius: 8px;
-      background: var(--warn-bg, #fcefd9);
-      color: var(--warn, #9a5b13);
-    }
 
-
-    .bonus-box {
-      background: var(--card, #ffffff);
-      color: var(--ink, var(--text, #1b2a4a));
-      border-color: var(--acc, #0b5c61);
-    }
     #nextBtn {
       margin-top: 0.25rem;
     }
@@ -94,10 +82,6 @@
 
   <main class="app">
     <section class="card pad-lg stack">
-      <div id="fallbackNotice" class="fallback-banner" hidden>
-        Hinweis: Shared-Dateien (<code>../../shared/style.css</code> / <code>components.js</code>) wurden in dieser Umgebung nicht geladen – Fallback-Darstellung aktiv.
-      </div>
-
       <!-- Steuerung -->
       <div class="row">
         <button id="toggleDecimalGt1" class="chip" type="button">Kommazahlen &gt; 1</button>
@@ -225,39 +209,10 @@
 
       const $ = (id) => document.getElementById(id);
 
-      // Minimaler Fallback, falls Shared-Assets in Vorschau/Sandbox fehlen
-      function ensureFallbackHeader() {
-        const hdr = document.querySelector('app-header');
-        if (!hdr || hdr.querySelector('.portal-header')) return;
-        $('fallbackNotice').hidden = false;
-        hdr.innerHTML = `
-          <div class="portal-header">
-            <a class="portal-btn" href="../../">←</a>
-            <div class="portal-heading"><div class="portal-title">Überschlag Multiplikation</div></div>
-          </div>
-        `;
-      }
-
-      const M = window.MathPortal || {};
-      const ui = M.ui || {};
-      const keepScroll = (fn) => {
-        if (typeof ui.keepScroll === 'function') {
-          try { return ui.keepScroll(fn); } catch (_) {}
-        }
-        return fn();
-      };
-      const keepFocus = (fn) => {
-        if (typeof ui.keepFocus === 'function') {
-          try { return ui.keepFocus(fn); } catch (_) {}
-        }
-        return fn();
-      };
-      const isControl = (el) => {
-        if (typeof ui.isControl === 'function') {
-          try { return ui.isControl(el); } catch (_) {}
-        }
-        return !!(el && el.closest && el.closest('button, a, input, textarea, select'));
-      };
+      const ui = window.MathPortal.ui;
+      const keepScroll = (fn) => ui.keepScroll(fn);
+      const keepFocus = (fn) => ui.keepFocus(fn);
+      const isControl = (el) => ui.isControl(el);
 
       const LEVELS = [
         { maxInt: 12,    intStep: 5 },
@@ -484,7 +439,7 @@
         return null;
       }
 
-      function buildStep1Options(factors, correctRounded, cfg) {
+      function buildStep1Options(factors, correctRounded) {
         const altRounded = buildAlternateOpposingRounding(factors, correctRounded);
         const primaryLabel = correctRounded.map(fmt).join(' · ');
         const altLabel = altRounded ? altRounded.map(fmt).join(' · ') : null;
@@ -600,7 +555,7 @@
             notes: res.notes,
             exactProduct,
             roundedProduct,
-            step1Options: buildStep1Options(factors, res.rounded, cfg),
+            step1Options: buildStep1Options(factors, res.rounded),
             step2Options: buildStep2Options(res.rounded, exactProduct)
           };
 
@@ -619,7 +574,7 @@
           notes: [],
           exactProduct: 1008,
           roundedProduct: 1000,
-          step1Options: buildStep1Options(factors, rounded, LEVELS[1]),
+          step1Options: buildStep1Options(factors, rounded),
           step2Options: buildStep2Options(rounded, 1008)
         };
       }
@@ -705,7 +660,6 @@
       }
 
       function render() {
-        ensureFallbackHeader();
         syncControls();
         updateStats();
         renderHelp();
@@ -1029,9 +983,7 @@
         }
       });
 
-
       window.addEventListener('DOMContentLoaded', () => {
-        ensureFallbackHeader();
         startNewTask();
       });
     })();
