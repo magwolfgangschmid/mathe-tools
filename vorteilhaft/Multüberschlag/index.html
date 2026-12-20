@@ -124,6 +124,7 @@
       </div>
 
       <div id="estimateArea" class="bonus-box" hidden></div>
+      <div id="secondRoundingArea" class="bonus-box" hidden></div>
       <div id="feedbackArea" class="fb-slot"></div>
 
       <button id="nextBtn" class="btn btn-primary btn-block" type="button" hidden>Weiter (Enter)</button>
@@ -174,15 +175,17 @@
         points: 0, streak: 0, correct: 0, total: 0,
         task: null, taskId: 0, step: 1,
         chosenRounded: null, chosenProduct: null, chosenNotes: [],
-        roundBonus: 0, estimateBonus: 0, estimateResolved: false,
+        roundBonus: 0, estimateBonus: 0, secondRoundBonus: 0,
+        estimateResolved: false, secondRoundResolved: false,
         scoreApplied: false, scoreSnapshot: null,
         helpOpen: false, countedThisTask: false,
         recentSignatures: [], recentRoundedSignatures: []
       };
 
       function resetBonusState() {
-        state.roundBonus = 0; state.estimateBonus = 0;
-        state.estimateResolved = false; state.scoreApplied = false; state.scoreSnapshot = null;
+        state.roundBonus = 0; state.estimateBonus = 0; state.secondRoundBonus = 0;
+        state.estimateResolved = false; state.secondRoundResolved = false;
+        state.scoreApplied = false; state.scoreSnapshot = null;
       }
 
       function fmt(n) {
@@ -225,7 +228,12 @@
 
       function computeScore(ok) {
         const base = ok ? 10 * state.level : 0;
-        return { base, round: state.roundBonus, estimate: state.estimateBonus, total: base + state.roundBonus + state.estimateBonus };
+        return {
+          base,
+          estimate: state.estimateBonus,
+          secondRound: state.secondRoundBonus,
+          total: base + state.estimateBonus + state.secondRoundBonus
+        };
       }
 
       function applyScore(ok) {
@@ -252,9 +260,9 @@
         const s = state.scoreSnapshot;
         if (!s) return '';
         const lines = [];
-        if (s.base > 0)     lines.push(`<div class="score-line"><span>Basis (richtig)</span><strong>+${s.base}</strong></div>`);
-        if (s.round > 0)    lines.push(`<div class="score-line"><span>Rundungs-Bonus (alternative gültige Rundung)</span><strong>+${s.round}</strong></div>`);
-        if (s.estimate > 0) lines.push(`<div class="score-line"><span>Abschätz-Bonus (Richtung korrekt)</span><strong>+${s.estimate}</strong></div>`);
+        if (s.base > 0)        lines.push(`<div class="score-line"><span>Basis (richtig)</span><strong>+${s.base}</strong></div>`);
+        if (s.estimate > 0)    lines.push(`<div class="score-line"><span>Abschätz-Bonus (Richtung korrekt)</span><strong>+${s.estimate}</strong></div>`);
+        if (s.secondRound > 0) lines.push(`<div class="score-line"><span>2. Rundungs-Bonus (alternative Rundung erkannt)</span><strong>+${s.secondRound}</strong></div>`);
         if (lines.length === 0) return '';
         return `<div class="stack-sm" style="margin-top:.5rem">${lines.join('')}<div class="score-total">Summe: +${s.total} Punkte</div></div>`;
       }
@@ -342,12 +350,14 @@
 
         const candidates = [{
           label: primaryLabel, rounded: correctRounded.slice(), ok: true, isAltValid: false, otherLabel: altLabel,
-          reason: altLabel ? `Gegensinnig gerundet! Auch möglich wäre: ${altLabel}.` : 'Gegensinnig gerundet – die Rundungsfehler gleichen sich teilweise aus.'
+          reason: altLabel
+            ? `Gegensinnig gerundet! Auch möglich wäre: ${altLabel}.`
+            : 'Gegensinnig gerundet – die Rundungsfehler gleichen sich teilweise aus.'
         }];
         if (altRounded && altLabel !== primaryLabel) {
           candidates.push({
             label: altLabel, rounded: altRounded.slice(), ok: true, isAltValid: true, otherLabel: primaryLabel,
-            reason: `Ebenfalls gültige gegensinnige Rundung (+5 Pluspunkte)! Andere Möglichkeit war: ${primaryLabel}.`
+            reason: `Ebenfalls gültige gegensinnige Rundung! Andere Möglichkeit war: ${primaryLabel}.`
           });
         }
         candidates.push(
@@ -442,280 +452,277 @@
           step2Options: buildStep2Options(rounded, 1008)
         };
       }
-
       function startNewTask() {
-        state.taskId += 1;
-        state.task = generateTask();
-        if (state.task && state.task.signature) {
-          state.recentSignatures.push(state.task.signature);
-          if (state.recentSignatures.length > 16) state.recentSignatures.shift();
-        }
-        if (state.task && state.task.rounded) {
-          if (!state.recentRoundedSignatures) state.recentRoundedSignatures = [];
-          state.recentRoundedSignatures.push(roundedKey(state.task.rounded));
-          if (state.recentRoundedSignatures.length > 3) state.recentRoundedSignatures.shift();
-        }
-        state.step = 1;
-        state.chosenRounded = null; state.chosenProduct = null; state.chosenNotes = [];
-        state.countedThisTask = false;
-        resetBonusState();
-        $('estimateArea').hidden = true; $('estimateArea').innerHTML = '';
-        $('feedbackArea').innerHTML = '';
-        $('nextBtn').hidden = true; $('nextBtn').disabled = false;
-        $('manualRoundHints').innerHTML = ''; $('manualProdInput').value = '';
-        render();
+  state.taskId += 1;
+  state.task = generateTask();
+  if (state.task && state.task.signature) {
+    state.recentSignatures.push(state.task.signature);
+    if (state.recentSignatures.length > 16) state.recentSignatures.shift();
+  }
+  if (state.task && state.task.rounded) {
+    if (!state.recentRoundedSignatures) state.recentRoundedSignatures = [];
+    state.recentRoundedSignatures.push(roundedKey(state.task.rounded));
+    if (state.recentRoundedSignatures.length > 3) state.recentRoundedSignatures.shift();
+  }
+  state.step = 1;
+  state.chosenRounded = null; state.chosenProduct = null; state.chosenNotes = [];
+  state.countedThisTask = false;
+  resetBonusState();
+  $('estimateArea').hidden = true; $('estimateArea').innerHTML = '';
+  $('secondRoundingArea').hidden = true; $('secondRoundingArea').innerHTML = '';
+  $('feedbackArea').innerHTML = '';
+  $('nextBtn').hidden = true; $('nextBtn').disabled = false;
+  $('manualRoundHints').innerHTML = ''; $('manualProdInput').value = '';
+  render();
+}
+
+function updateStats() {
+  $('statPoints').textContent = String(state.points);
+  $('statStreak').textContent = String(state.streak);
+  $('statLevel').textContent = String(state.level);
+  $('statRatio').textContent = `${state.correct}/${state.total}`;
+}
+
+function syncControls() {
+  $('toggleDecimalGt1').classList.toggle('is-active', state.decimalGt1);
+  $('toggleDecimalLt1').classList.toggle('is-active', state.decimalLt1);
+  $('factorBtn2').classList.toggle('is-active', state.factorCount === 2);
+  $('factorBtn3').classList.toggle('is-active', state.factorCount === 3);
+  $('factorBtn4').classList.toggle('is-active', state.factorCount === 4);
+  $('modeQuizBtn').classList.toggle('is-active', state.mode === 'quiz');
+  $('modeManualBtn').classList.toggle('is-active', state.mode === 'manual');
+  document.querySelectorAll('[data-level]').forEach((btn) => {
+    btn.classList.toggle('is-active', Number(btn.dataset.level) === state.level);
+  });
+}
+
+function renderHelp() {
+  $('helpArea').hidden = !state.helpOpen;
+  if (!state.helpOpen) return;
+  $('helpArea').innerHTML = `
+    <div class="guide-title">Rundungs-Hilfe</div>
+    <ul class="help-list">
+      <li>Runde jeden Faktor auf die <strong>höchste Stelle ungleich 0</strong> (z. B. 52 → 50 oder 60; 0,48 → 0,4 oder 0,5).</li>
+      <li>Runde bei 2 Faktoren <strong>gegensinnig</strong> (ein Faktor auf-, der andere ab).</li>
+      <li>Bei 3–4 Faktoren sollten mindestens zwei Faktoren gegensinnig gerundet werden.</li>
+      <li><strong>Ausnahme mit Hinweis:</strong> Nur 10<sup>k</sup> (z. B. 0,1; 1; 10; 100) oder 5 · 10<sup>k</sup> (z. B. 0,5; 5; 50) dürfen unverändert bleiben.</li>
+      <li><strong>Bonus:</strong> Korrekte Abschätz-Richtung bis +5; zweite gültige gegensinnige Rundung nach der Schätzung +5.</li>
+    </ul>
+  `;
+}
+
+function renderManualInputs() {
+  const wrap = $('manualRoundInputs'); wrap.innerHTML = '';
+  state.task.factors.forEach((f, i) => {
+    const field = document.createElement('div'); field.className = 'field';
+    const lbl = document.createElement('label'); lbl.htmlFor = `roundInput_${i}`; lbl.textContent = `Faktor ${i + 1} (${fmt(f)})`;
+    const inp = document.createElement('input'); inp.id = `roundInput_${i}`; inp.className = 'input';
+    inp.type = 'text'; inp.inputMode = 'decimal'; inp.autocomplete = 'off'; inp.placeholder = fmt(state.task.rounded[i]);
+    field.appendChild(lbl); field.appendChild(inp); wrap.appendChild(field);
+  });
+}
+
+function render() {
+  ensureFallbackHeader();
+  syncControls();
+  updateStats();
+  renderHelp();
+
+  const t = state.task;
+  $('taskLine').textContent = t.factors.map(fmt).join(' · ') + ' ≈ ?';
+
+  const isQuiz = state.mode === 'quiz';
+  const showStep1 = isQuiz && state.step === 1;
+  const showStep2 = isQuiz && state.step === 2;
+  const showManual1 = !isQuiz && state.step === 1;
+  const showManual2 = !isQuiz && state.step === 2;
+
+  $('step1Area').hidden = !showStep1;
+  $('step2Area').hidden = !showStep2;
+  $('manualRoundArea').hidden = !showManual1;
+  $('manualProdArea').hidden = !showManual2;
+
+  if (state.step < 3) {
+    $('estimateArea').hidden = true;
+    $('estimateArea').innerHTML = '';
+    $('secondRoundingArea').hidden = true;
+    $('secondRoundingArea').innerHTML = '';
+    $('feedbackArea').innerHTML = '';
+    $('nextBtn').hidden = true;
+  }
+
+  if (showStep1) {
+    $('step1Prompt').textContent = 'Wähle eine gegensinnige Rundung (beide Möglichkeiten sind gültig).';
+    const box = $('step1Options');
+    box.innerHTML = '';
+    t.step1Options.forEach((opt, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'option';
+      btn.innerHTML = `<span class="k">${i + 1}</span>${opt.label}`;
+      btn.addEventListener('click', () => handleStep1Pick(i, state.taskId));
+      box.appendChild(btn);
+    });
+  }
+
+  if (showStep2) {
+    $('step2Prompt').textContent = `Berechne den Überschlag für: ${state.chosenRounded.map(fmt).join(' · ')}`;
+    const box = $('step2Options');
+    box.innerHTML = '';
+    t.step2Options.forEach((opt, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'option';
+      btn.innerHTML = `<span class="k">${i + 1}</span>${opt.label}`;
+      btn.addEventListener('click', () => handleStep2Pick(i, state.taskId));
+      box.appendChild(btn);
+    });
+  }
+
+  if (showManual1) {
+    $('manualRoundPrompt').textContent = 'Runde jeden Faktor auf die höchste Stelle (ungleich 0) – gegensinnig (ein Faktor auf-, einer ab). Komma oder Punkt möglich.';
+    renderManualInputs();
+  }
+
+  if (showManual2) {
+    $('manualProdPrompt').textContent = `Berechne nun das Produkt deiner Rundungen: ${state.chosenRounded.map(fmt).join(' · ')}`;
+    const inp = $('manualProdInput');
+    if (!inp.hidden && !inp.disabled) keepFocus(() => inp.focus());
+  }
+}
+
+function handleStep1Pick(index, taskIdAtClick) {
+  if (state.step !== 1) return;
+  if (taskIdAtClick !== state.taskId) return;
+  const opt = state.task.step1Options[index];
+  if (!opt) return;
+  const buttons = Array.from($('step1Options').querySelectorAll('button'));
+  buttons.forEach((b) => (b.disabled = true));
+
+  if (opt.ok) {
+    buttons[index].classList.add('is-ok');
+    state.chosenRounded = opt.rounded.slice();
+    state.chosenNotes = state.task.notes.slice();
+    state.task.activeRoundedProduct = state.chosenRounded.reduce((a, b) => a * b, 1);
+    state.task.step2Options = buildStep2Options(state.chosenRounded, state.task.exactProduct);
+    state.roundBonus = 0;
+    if (opt.otherLabel) {
+      state.chosenNotes.unshift(`Hinweis: Andere gültige gegensinnige Rundung wäre ${opt.otherLabel}.`);
+    }
+    state.step = 2;
+    $('feedbackArea').innerHTML = `<div class="feedback feedback--ok"><div class="fb-title">Gut gerundet!</div><div class="fb-note">${opt.reason}</div></div>`;
+    render();
+  } else {
+    buttons[index].classList.add('is-bad');
+    state.streak = 0;
+    updateStats();
+    $('feedbackArea').innerHTML = `<div class="feedback feedback--bad"><div class="fb-title">Noch nicht ganz</div><div class="fb-note">${opt.reason}</div></div>`;
+    const capturedTaskId = state.taskId;
+    setTimeout(() => {
+      if (state.taskId === capturedTaskId && state.step === 1) render();
+    }, 650);
+  }
+}
+
+function handleStep2Pick(index, taskIdAtClick) {
+  if (state.step !== 2) return;
+  if (taskIdAtClick !== state.taskId) return;
+  const opt = state.task.step2Options[index];
+  if (!opt) return;
+  const buttons = Array.from($('step2Options').querySelectorAll('button'));
+  buttons.forEach((b) => (b.disabled = true));
+
+  const expectedProd = state.task.activeRoundedProduct ?? state.chosenRounded.reduce((a, b) => a * b, 1);
+  if (opt.ok) {
+    buttons[index].classList.add('is-ok');
+    state.chosenProduct = expectedProd;
+    finishTask(true, 'Überschlag korrekt berechnet.');
+  } else {
+    buttons[index].classList.add('is-bad');
+    const okIdx = state.task.step2Options.findIndex((o) => o.ok);
+    if (okIdx >= 0) buttons[okIdx].classList.add('is-ok');
+    state.chosenProduct = expectedProd;
+    finishTask(false, `Passend wäre ${fmt(expectedProd)}.`);
+  }
+}
+
+function validateManualRoundings() {
+  const factors = state.task.factors;
+  const values = [];
+  for (let i = 0; i < factors.length; i++) {
+    const val = parseNum($(`roundInput_${i}`).value);
+    if (!Number.isFinite(val) || val <= 0) {
+      $('manualRoundHints').innerHTML = `<div class="hint is-bad">Bitte bei Faktor ${i + 1} eine gültige positive Zahl eingeben.</div>`;
+      return;
+    }
+    values.push(val);
+  }
+
+  const notes = []; const dirs = [];
+  for (let i = 0; i < factors.length; i++) {
+    const f = factors[i]; const r = values[i]; const diff = r - f;
+    const step = stepForFactor(f);
+    const rDown = roundDown(f, step); const rUp = roundUp(f, step);
+    if (Math.abs(diff) < 1e-9) {
+      if (!isAllowedException(f)) {
+        $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} darf nicht unverändert bleiben (Ausnahme gilt nur für 10<sup>k</sup> oder 5 · 10<sup>k</sup>).</div>`;
+        return;
       }
-
-      function updateStats() {
-        $('statPoints').textContent = String(state.points);
-        $('statStreak').textContent = String(state.streak);
-        $('statLevel').textContent = String(state.level);
-        $('statRatio').textContent = `${state.correct}/${state.total}`;
+      dirs.push(0);
+      notes.push(`Hinweis: Faktor ${fmt(f)} blieb unverändert (dekadische Einheit / 5er-Faktor) – kein Ausgleichsrunden, Abweichungsrichtung besonders prüfen.`);
+    } else {
+      const isValidPlace = (Math.abs(r - rDown) < 1e-9 || Math.abs(r - rUp) < 1e-9);
+      if (!isValidPlace) {
+        $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} bitte auf die höchste Stelle runden (${fmt(rDown)} oder ${fmt(rUp)}).</div>`;
+        return;
       }
+      dirs.push(diff > 0 ? 1 : -1);
+    }
+  }
 
-      function syncControls() {
-        $('toggleDecimalGt1').classList.toggle('is-active', state.decimalGt1);
-        $('toggleDecimalLt1').classList.toggle('is-active', state.decimalLt1);
-        $('factorBtn2').classList.toggle('is-active', state.factorCount === 2);
-        $('factorBtn3').classList.toggle('is-active', state.factorCount === 3);
-        $('factorBtn4').classList.toggle('is-active', state.factorCount === 4);
-        $('modeQuizBtn').classList.toggle('is-active', state.mode === 'quiz');
-        $('modeManualBtn').classList.toggle('is-active', state.mode === 'manual');
-        document.querySelectorAll('[data-level]').forEach((btn) => {
-          btn.classList.toggle('is-active', Number(btn.dataset.level) === state.level);
-        });
-      }
+  if (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0)) {
+    $('manualRoundHints').innerHTML = `<div class="hint is-warn">Bitte gegensinnig runden: mindestens einen Faktor auf- und einen abrunden.</div>`;
+    return;
+  }
 
-      function renderHelp() {
-        $('helpArea').hidden = !state.helpOpen;
-        if (!state.helpOpen) return;
-        $('helpArea').innerHTML = `
-          <div class="guide-title">Rundungs-Hilfe</div>
-          <ul class="help-list">
-            <li>Runde jeden Faktor auf die <strong>höchste Stelle ungleich 0</strong> (z. B. 52 → 50 oder 60; 0,48 → 0,4 oder 0,5).</li>
-            <li>Runde bei 2 Faktoren <strong>gegensinnig</strong> (ein Faktor auf-, der andere ab).</li>
-            <li>Bei 3–4 Faktoren sollten mindestens zwei Faktoren gegensinnig gerundet werden.</li>
-            <li><strong>Ausnahme mit Hinweis:</strong> Nur 10<sup>k</sup> (z. B. 0,1; 1; 10; 100) oder 5 · 10<sup>k</sup> (z. B. 0,5; 5; 50) dürfen unverändert bleiben.</li>
-            <li><strong>Bonus:</strong> Alternative gültige Rundung +5; korrekte Abschätz-Richtung bis +5 (je nach Abweichung).</li>
-          </ul>
-        `;
-      }
+  state.chosenRounded = values;
+  state.chosenNotes = notes;
+  state.task.activeRoundedProduct = values.reduce((a, b) => a * b, 1);
+  state.roundBonus = 0;
+  state.step = 2;
+  $('manualRoundHints').innerHTML = '';
+  $('feedbackArea').innerHTML = '';
+  render();
+}
 
-      function renderManualInputs() {
-        const wrap = $('manualRoundInputs'); wrap.innerHTML = '';
-        state.task.factors.forEach((f, i) => {
-          const field = document.createElement('div'); field.className = 'field';
-          const lbl = document.createElement('label'); lbl.htmlFor = `roundInput_${i}`; lbl.textContent = `Faktor ${i + 1} (${fmt(f)})`;
-          const inp = document.createElement('input'); inp.id = `roundInput_${i}`; inp.className = 'input';
-          inp.type = 'text'; inp.inputMode = 'decimal'; inp.autocomplete = 'off'; inp.placeholder = fmt(state.task.rounded[i]);
-          field.appendChild(lbl); field.appendChild(inp); wrap.appendChild(field);
-        });
-      }
+function validateManualProduct() {
+  const val = parseNum($('manualProdInput').value);
+  if (!Number.isFinite(val)) {
+    $('feedbackArea').innerHTML = `<div class="feedback feedback--hint"><div class="fb-title">Zahl fehlt</div><div class="fb-note">Bitte ein Produkt eingeben.</div></div>`;
+    return;
+  }
+  const expected = state.task.activeRoundedProduct ?? state.chosenRounded.reduce((a, b) => a * b, 1);
+  const ok = Math.abs(val - expected) <= Math.max(1e-6, Math.abs(expected) * 0.02);
+  state.chosenProduct = expected;
+  if (ok) finishTask(true, `Dein Überschlag ${fmt(val)} stimmt mit ${state.chosenRounded.map(fmt).join(' · ')} überein.`);
+  else finishTask(false, `Erwartet wäre ${fmt(expected)} (aus ${state.chosenRounded.map(fmt).join(' · ')}); eingegeben: ${fmt(val)}.`);
+}
 
-      function render() {
-        ensureFallbackHeader();
-        syncControls();
-        updateStats();
-        renderHelp();
-
-        const t = state.task;
-        $('taskLine').textContent = t.factors.map(fmt).join(' · ') + ' ≈ ?';
-
-        const isQuiz = state.mode === 'quiz';
-        const showStep1 = isQuiz && state.step === 1;
-        const showStep2 = isQuiz && state.step === 2;
-        const showManual1 = !isQuiz && state.step === 1;
-        const showManual2 = !isQuiz && state.step === 2;
-
-        $('step1Area').hidden = !showStep1;
-        $('step2Area').hidden = !showStep2;
-        $('manualRoundArea').hidden = !showManual1;
-        $('manualProdArea').hidden = !showManual2;
-
-        if (state.step < 3) {
-          $('estimateArea').hidden = true;
-          $('estimateArea').innerHTML = '';
-          $('feedbackArea').innerHTML = '';
-          $('nextBtn').hidden = true;
-        }
-
-        if (showStep1) {
-          $('step1Prompt').textContent = 'Wähle eine gegensinnige Rundung (beide Möglichkeiten sind gültig – die andere Variante bringt +5 Pluspunkte).';
-          const box = $('step1Options');
-          box.innerHTML = '';
-          t.step1Options.forEach((opt, i) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'option';
-            btn.innerHTML = `<span class="k">${i + 1}</span>${opt.label}`;
-            btn.addEventListener('click', () => handleStep1Pick(i, state.taskId));
-            box.appendChild(btn);
-          });
-        }
-
-        if (showStep2) {
-          $('step2Prompt').textContent = `Berechne den Überschlag für: ${state.chosenRounded.map(fmt).join(' · ')}`;
-          const box = $('step2Options');
-          box.innerHTML = '';
-          t.step2Options.forEach((opt, i) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'option';
-            btn.innerHTML = `<span class="k">${i + 1}</span>${opt.label}`;
-            btn.addEventListener('click', () => handleStep2Pick(i, state.taskId));
-            box.appendChild(btn);
-          });
-        }
-
-        if (showManual1) {
-          $('manualRoundPrompt').textContent = 'Runde jeden Faktor auf die höchste Stelle (ungleich 0) – gegensinnig (ein Faktor auf-, einer ab). Komma oder Punkt möglich.';
-          renderManualInputs();
-        }
-
-        if (showManual2) {
-          $('manualProdPrompt').textContent = `Berechne nun das Produkt deiner Rundungen: ${state.chosenRounded.map(fmt).join(' · ')}`;
-          const inp = $('manualProdInput');
-          if (!inp.hidden && !inp.disabled) keepFocus(() => inp.focus());
-        }
-      }
-
-      function handleStep1Pick(index, taskIdAtClick) {
-        if (state.step !== 1) return;
-        if (taskIdAtClick !== state.taskId) return;
-        const opt = state.task.step1Options[index];
-        if (!opt) return;
-        const buttons = Array.from($('step1Options').querySelectorAll('button'));
-        buttons.forEach((b) => (b.disabled = true));
-
-        if (opt.ok) {
-          buttons[index].classList.add('is-ok');
-          state.chosenRounded = opt.rounded.slice();
-          state.chosenNotes = state.task.notes.slice();
-          state.task.activeRoundedProduct = state.chosenRounded.reduce((a, b) => a * b, 1);
-          state.task.step2Options = buildStep2Options(state.chosenRounded, state.task.exactProduct);
-
-          if (opt.isAltValid) {
-            state.roundBonus = 5;
-            state.chosenNotes.unshift(`Pluspunkte: Zweite gültige Rundung gewählt (+5 Punkte). Andere Möglichkeit: ${opt.otherLabel}.`);
-          } else if (opt.otherLabel) {
-            state.chosenNotes.unshift(`Hinweis: Andere gültige gegensinnige Rundung wäre ${opt.otherLabel} (bei Wahl dieser Variante gäbe es +5 Pluspunkte).`);
-          }
-
-          state.step = 2;
-          $('feedbackArea').innerHTML = `<div class="feedback feedback--ok"><div class="fb-title">${opt.isAltValid ? 'Gut gerundet (+5 Pluspunkte)!' : 'Gut gerundet!'}</div><div class="fb-note">${opt.reason}</div></div>`;
-          render();
-        } else {
-          buttons[index].classList.add('is-bad');
-          state.streak = 0;
-          updateStats();
-          $('feedbackArea').innerHTML = `<div class="feedback feedback--bad"><div class="fb-title">Noch nicht ganz</div><div class="fb-note">${opt.reason}</div></div>`;
-          const capturedTaskId = state.taskId;
-          setTimeout(() => {
-            if (state.taskId === capturedTaskId && state.step === 1) render();
-          }, 650);
-        }
-      }
-
-      function handleStep2Pick(index, taskIdAtClick) {
-        if (state.step !== 2) return;
-        if (taskIdAtClick !== state.taskId) return;
-        const opt = state.task.step2Options[index];
-        if (!opt) return;
-        const buttons = Array.from($('step2Options').querySelectorAll('button'));
-        buttons.forEach((b) => (b.disabled = true));
-
-        const expectedProd = state.task.activeRoundedProduct ?? state.chosenRounded.reduce((a, b) => a * b, 1);
-        if (opt.ok) {
-          buttons[index].classList.add('is-ok');
-          state.chosenProduct = expectedProd;
-          finishTask(true, 'Überschlag korrekt berechnet.');
-        } else {
-          buttons[index].classList.add('is-bad');
-          const okIdx = state.task.step2Options.findIndex((o) => o.ok);
-          if (okIdx >= 0) buttons[okIdx].classList.add('is-ok');
-          state.chosenProduct = expectedProd;
-          finishTask(false, `Passend wäre ${fmt(expectedProd)}.`);
-        }
-      }
-
-      function validateManualRoundings() {
-        const factors = state.task.factors;
-        const values = [];
-        for (let i = 0; i < factors.length; i++) {
-          const val = parseNum($(`roundInput_${i}`).value);
-          if (!Number.isFinite(val) || val <= 0) {
-            $('manualRoundHints').innerHTML = `<div class="hint is-bad">Bitte bei Faktor ${i + 1} eine gültige positive Zahl eingeben.</div>`;
-            return;
-          }
-          values.push(val);
-        }
-
-        const notes = []; const dirs = [];
-        for (let i = 0; i < factors.length; i++) {
-          const f = factors[i]; const r = values[i]; const diff = r - f;
-          const step = stepForFactor(f);
-          const rDown = roundDown(f, step); const rUp = roundUp(f, step);
-          if (Math.abs(diff) < 1e-9) {
-            if (!isAllowedException(f)) {
-              $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} darf nicht unverändert bleiben (Ausnahme gilt nur für 10<sup>k</sup> oder 5 · 10<sup>k</sup>).</div>`;
-              return;
-            }
-            dirs.push(0);
-            notes.push(`Hinweis: Faktor ${fmt(f)} blieb unverändert (dekadische Einheit / 5er-Faktor) – kein Ausgleichsrunden, Abweichungsrichtung besonders prüfen.`);
-          } else {
-            const isValidPlace = (Math.abs(r - rDown) < 1e-9 || Math.abs(r - rUp) < 1e-9);
-            if (!isValidPlace) {
-              $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} bitte auf die höchste Stelle runden (${fmt(rDown)} oder ${fmt(rUp)}).</div>`;
-              return;
-            }
-            dirs.push(diff > 0 ? 1 : -1);
-          }
-        }
-
-        if (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0)) {
-          $('manualRoundHints').innerHTML = `<div class="hint is-warn">Bitte gegensinnig runden: mindestens einen Faktor auf- und einen abrunden.</div>`;
-          return;
-        }
-
-        state.chosenRounded = values;
-        state.chosenNotes = notes;
-        state.task.activeRoundedProduct = values.reduce((a, b) => a * b, 1);
-        state.roundBonus = 0;
-        state.step = 2;
-        $('manualRoundHints').innerHTML = '';
-        $('feedbackArea').innerHTML = '';
-        render();
-      }
-
-      function validateManualProduct() {
-        const val = parseNum($('manualProdInput').value);
-        if (!Number.isFinite(val)) {
-          $('feedbackArea').innerHTML = `<div class="feedback feedback--hint"><div class="fb-title">Zahl fehlt</div><div class="fb-note">Bitte ein Produkt eingeben.</div></div>`;
-          return;
-        }
-        const expected = state.task.activeRoundedProduct ?? state.chosenRounded.reduce((a, b) => a * b, 1);
-        const ok = Math.abs(val - expected) <= Math.max(1e-6, Math.abs(expected) * 0.02);
-        state.chosenProduct = expected;
-        if (ok) finishTask(true, `Dein Überschlag ${fmt(val)} stimmt mit ${state.chosenRounded.map(fmt).join(' · ')} überein.`);
-        else finishTask(false, `Erwartet wäre ${fmt(expected)} (aus ${state.chosenRounded.map(fmt).join(' · ')}); eingegeben: ${fmt(val)}.`);
-      }
-
-      function finishTask(ok, summary) {
-        state.step = 3;
-        applyScore(ok);
-        state.pendingFinish = { ok, summary };
-        $('feedbackArea').innerHTML = '';
-        $('nextBtn').hidden = true;
-        $('nextBtn').disabled = true;
-        if (state.estimateResolved) {
-          $('estimateArea').hidden = true;
-          $('estimateArea').innerHTML = '';
-          revealResultAndNext(ok, summary);
-          return;
-        }
-        renderEstimateStep(ok, summary);
-      }
-
+function finishTask(ok, summary) {
+  state.step = 4;
+  applyScore(ok);
+  state.pendingFinish = { ok, summary };
+  $('feedbackArea').innerHTML = '';
+  $('nextBtn').hidden = true;
+  $('nextBtn').disabled = true;
+  if (state.estimateResolved) {
+    $('estimateArea').hidden = true;
+    $('estimateArea').innerHTML = '';
+    renderSecondRoundingStep(ok, summary);
+    return;
+  }
+  renderEstimateStep(ok, summary);
+}
       function bonusPointsForRel(r) {
         if (r < 0.05) return 5;
         if (r < 0.10) return 3;
@@ -787,8 +794,89 @@
             }
 
             const pending = state.pendingFinish || { ok, summary };
-            revealResultAndNext(pending.ok, pending.summary);
+            renderSecondRoundingStep(pending.ok, pending.summary);
           });
+        });
+
+        try { area.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+      }
+
+      function renderSecondRoundingStep(ok, summary) {
+        const t = state.task;
+        const altRounded = buildAlternateOpposingRounding(t.factors, t.rounded);
+        const area = $('secondRoundingArea');
+        area.hidden = false;
+
+        if (!altRounded) {
+          area.hidden = true;
+          area.innerHTML = '';
+          state.secondRoundResolved = true;
+          revealResultAndNext(ok, summary);
+          return;
+        }
+
+        const altLabel = altRounded.map(fmt).join(' · ');
+        const altProd = altRounded.reduce((a, b) => a * b, 1);
+
+        const sameUp = t.factors.map((f) => fmt(roundUp(f, stepForFactor(f)))).join(' · ');
+        const sameDown = t.factors.map((f) => fmt(roundDown(f, stepForFactor(f)))).join(' · ');
+        const shifted = t.rounded.map((v, i) => fmt(i === 0 ? v * 10 : v)).join(' · ');
+        const doubleLast = t.rounded.map((v, i) => fmt(i === t.factors.length - 1 ? v * 2 : v)).join(' · ');
+
+        const seen = new Set([altLabel]);
+        const options = [{ label: altLabel, ok: true }];
+        for (const lbl of [sameUp, sameDown, shifted, doubleLast]) {
+          if (!seen.has(lbl)) { seen.add(lbl); options.push({ label: lbl, ok: false }); }
+        }
+        let guard = 1;
+        while (options.length < 4) {
+          const extra = t.rounded.map((v, i) => fmt(i === 0 ? v + stepForFactor(t.factors[0]) * guard : v)).join(' · ');
+          if (!seen.has(extra)) { seen.add(extra); options.push({ label: extra, ok: false }); }
+          guard++;
+        }
+
+        const shuffled = shuffle(options);
+        area.innerHTML = `
+          <div class="step-label">Schritt 4 · Zweite Rundungsmöglichkeit</div>
+          <div class="small lbl">Welche <strong>andere</strong> gegensinnige Rundung von ${t.factors.map(fmt).join(' · ')} wäre ebenfalls gültig?</div>
+          <div class="options" id="secondRoundingOptions"></div>
+          <div id="secondRoundingResult" class="xs mute"></div>
+        `;
+
+        const box = $('secondRoundingOptions');
+        shuffled.forEach((opt, i) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'option';
+          btn.innerHTML = `<span class="k">${i + 1}</span>${opt.label}`;
+          btn.addEventListener('click', () => {
+            if (state.secondRoundResolved) return;
+            state.secondRoundResolved = true;
+            box.querySelectorAll('button').forEach((b) => (b.disabled = true));
+            btn.classList.add(opt.ok ? 'is-ok' : 'is-bad');
+            const okIdx = shuffled.findIndex((o) => o.ok);
+            if (!opt.ok && okIdx >= 0) box.querySelectorAll('button')[okIdx].classList.add('is-ok');
+
+            const pts = opt.ok ? 5 : 0;
+            state.secondRoundBonus = pts;
+            if (pts > 0) {
+              state.points += pts;
+              if (state.scoreSnapshot) {
+                state.scoreSnapshot.secondRound = pts;
+                state.scoreSnapshot.total += pts;
+              }
+              updateStats();
+            }
+            const resEl = $('secondRoundingResult');
+            if (opt.ok) {
+              resEl.textContent = `+5 Pluspunkte! Die andere gültige Rundung ist ${altLabel} ≈ ${fmt(altProd)}.`;
+            } else {
+              resEl.textContent = `Kein Bonus. Die andere gültige Rundung wäre ${altLabel} ≈ ${fmt(altProd)}.`;
+            }
+
+            revealResultAndNext(ok, summary);
+          });
+          box.appendChild(btn);
         });
 
         try { area.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
@@ -859,9 +947,9 @@
             else if (state.mode === 'manual' && state.step === 2) validateManualProduct();
             return;
           }
-          if (state.step === 3 && !isControl(target)) {
+          if (state.step >= 4 && !isControl(target)) {
             e.preventDefault();
-            startNewTask();
+            if (!$('nextBtn').hidden) startNewTask();
           }
           return;
         }
@@ -873,6 +961,12 @@
           } else if (state.mode === 'quiz' && state.step === 2) {
             const btns = $('step2Options').querySelectorAll('button');
             if (btns[idx] && !btns[idx].disabled) btns[idx].click();
+          } else if (state.step === 4) {
+            const btns = $('secondRoundingOptions');
+            if (btns) {
+              const list = btns.querySelectorAll('button');
+              if (list[idx] && !list[idx].disabled) list[idx].click();
+            }
           }
         }
       });
