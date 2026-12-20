@@ -388,46 +388,65 @@
       }
 
       function taskSignature(factors, rounded) {
-        const rawSig = factors.map(fmt).slice().sort().join('*');
-        const rndSig = rounded.map(fmt).slice().sort().join('*');
-        return `${rawSig}|${rndSig}`;
-      }
+  const rawSig = factors.map(fmt).slice().sort().join('*');
+  const rndSig = rounded.map(fmt).slice().sort().join('*');
+  const prod = rounded.reduce((a, b) => a * b, 1);
+  return `${rawSig}|${rndSig}|${fmt(prod)}`;
+}
 
-      function generateTask() {
-        const cfg = LEVELS[Math.min(state.level - 1, LEVELS.length - 1)];
-        const recent = new Set(state.recentSignatures);
-        let fallbackCandidate = null;
-        for (let attempt = 0; attempt < 400; attempt++) {
-          const factors = Array.from({ length: state.factorCount }, () => makeFactor(cfg));
-          if (cfg.mixed && !state.decimalGt1 && !state.decimalLt1 && state.factorCount >= 2) {
-            const digitCounts = new Set(factors.map((f) => String(Math.floor(f)).length));
-            if (digitCounts.size < 2) continue;
-          }
-          const res = buildOpposingRounding(factors, cfg);
-          if (!res) continue;
-          const exactProduct = factors.reduce((a, b) => a * b, 1);
-          const roundedProduct = res.rounded.reduce((a, b) => a * b, 1);
-          if (!Number.isFinite(roundedProduct) || roundedProduct <= 0) continue;
-          const sig = taskSignature(factors, res.rounded);
-          const candidate = {
-            signature: sig, factors, rounded: res.rounded, notes: res.notes,
-            exactProduct, roundedProduct,
-            step1Options: buildStep1Options(factors, res.rounded, cfg),
-            step2Options: buildStep2Options(res.rounded, exactProduct)
-          };
-          if (!fallbackCandidate) fallbackCandidate = candidate;
-          if (!recent.has(sig)) return candidate;
-        }
-        if (fallbackCandidate) return fallbackCandidate;
-        const factors = [48, 21]; const rounded = [50, 20];
-        return {
-          signature: taskSignature(factors, rounded), factors, rounded, notes: [],
-          exactProduct: 1008, roundedProduct: 1000,
-          step1Options: buildStep1Options(factors, rounded, LEVELS[1]),
-          step2Options: buildStep2Options(rounded, 1008)
-        };
-      }
+function roundedKey(rounded) {
+  return rounded.map(fmt).slice().sort().join('*');
+}
 
+function generateTask() {
+  const cfg = LEVELS[Math.min(state.level - 1, LEVELS.length - 1)];
+  const recent = new Set(state.recentSignatures);
+  // Zusätzlich: gerundete Kombinationen der letzten 3 Aufgaben merken,
+  // damit z. B. „10 · 20" nicht ständig wiederkehrt.
+  const recentRounded = new Set(state.recentRoundedSignatures || []);
+  let fallbackCandidate = null;
+
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const factors = Array.from({ length: state.factorCount }, () => makeFactor(cfg));
+    if (cfg.mixed && !state.decimalGt1 && !state.decimalLt1 && state.factorCount >= 2) {
+      const digitCounts = new Set(factors.map((f) => String(Math.floor(f)).length));
+      if (digitCounts.size < 2) continue;
+    }
+    const res = buildOpposingRounding(factors, cfg);
+    if (!res) continue;
+
+    const exactProduct = factors.reduce((a, b) => a * b, 1);
+    const roundedProduct = res.rounded.reduce((a, b) => a * b, 1);
+    if (!Number.isFinite(roundedProduct) || roundedProduct <= 0) continue;
+
+    const sig = taskSignature(factors, res.rounded);
+    const rKey = roundedKey(res.rounded);
+
+    const candidate = {
+      signature: sig, factors, rounded: res.rounded, notes: res.notes,
+      exactProduct, roundedProduct,
+      step1Options: buildStep1Options(factors, res.rounded, cfg),
+      step2Options: buildStep2Options(res.rounded, exactProduct)
+    };
+    if (!fallbackCandidate) fallbackCandidate = candidate;
+
+    // 1) Signatur (Faktoren + Rundung + Produkt) noch nicht gesehen
+    // 2) Gerundete Kombination noch nicht in den letzten 3 Aufgaben
+    if (!recent.has(sig) && !recentRounded.has(rKey)) return candidate;
+  }
+
+  if (fallbackCandidate) return fallbackCandidate;
+
+  const factors = [48, 21]; const rounded = [50, 20];
+  return {
+    signature: taskSignature(factors, rounded), factors, rounded, notes: [],
+    exactProduct: 1008, roundedProduct: 1000,
+    step1Options: buildStep1Options(factors, rounded, LEVELS[1]),
+    step2Options: buildStep2Options(rounded, 1008)
+  };
+}
+
+     
       function startNewTask() {
         state.taskId += 1;
         state.task = generateTask();
@@ -435,9 +454,15 @@
           state.recentSignatures.push(state.task.signature);
           if (state.recentSignatures.length > 16) state.recentSignatures.shift();
         }
+        if (state.task && state.task.rounded) {
+  if (!state.recentRoundedSignatures) state.recentRoundedSignatures = [];
+  state.recentRoundedSignatures.push(roundedKey(state.task.rounded));
+  if (state.recentRoundedSignatures.length > 3) state.recentRoundedSignatures.shift();
+        }
         state.step = 1;
         state.chosenRounded = null; state.chosenProduct = null; state.chosenNotes = [];
         state.countedThisTask = false;
+        recentSignatures: [], recentRoundedSignatures: []
         resetBonusState();
         $('estimateArea').hidden = true; $('estimateArea').innerHTML = '';
         $('feedbackArea').innerHTML = '';
