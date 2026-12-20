@@ -493,66 +493,71 @@
       }
 
       function render() {
-        ensureFallbackHeader(); syncControls(); updateStats(); renderHelp();
-        const t = state.task;
-        $('taskLine').textContent = t.factors.map(fmt).join(' · ') + ' ≈ ?';
-        const isQuiz = state.mode === 'quiz';
-        const showStep1 = isQuiz && state.step === 1;
-        const showStep2 = isQuiz && state.step === 2;
-        const showManual1 = !isQuiz && state.step === 1;
-        const showManual2 = !isQuiz && state.step === 2;
-        $('step1Area').hidden = !showStep1;
-        $('step2Area').hidden = !showStep2;
-        $('manualRound
-                $('manualRoundArea').hidden = !showManual1;
-        $('manualProdArea').hidden = !showManual2;
+  ensureFallbackHeader();
+  syncControls();
+  updateStats();
+  renderHelp();
 
-        if (state.step < 3) {
-          $('estimateArea').hidden = true;
-          $('estimateArea').innerHTML = '';
-          $('feedbackArea').innerHTML = '';
-          $('nextBtn').hidden = true;
-        }
+  const t = state.task;
+  $('taskLine').textContent = t.factors.map(fmt).join(' · ') + ' ≈ ?';
 
-        if (showStep1) {
-          $('step1Prompt').textContent = 'Wähle eine gegensinnige Rundung (beide Möglichkeiten sind gültig – die andere Variante bringt +5 Pluspunkte).';
-          const box = $('step1Options');
-          box.innerHTML = '';
-          t.step1Options.forEach((opt, i) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'option';
-            btn.innerHTML = `<span class="k">${i + 1}</span>${opt.label}`;
-            btn.addEventListener('click', () => handleStep1Pick(i, state.taskId));
-            box.appendChild(btn);
-          });
-        }
+  const isQuiz = state.mode === 'quiz';
+  const showStep1 = isQuiz && state.step === 1;
+  const showStep2 = isQuiz && state.step === 2;
+  const showManual1 = !isQuiz && state.step === 1;
+  const showManual2 = !isQuiz && state.step === 2;
 
-        if (showStep2) {
-          $('step2Prompt').textContent = `Berechne den Überschlag für: ${state.chosenRounded.map(fmt).join(' · ')}`;
-          const box = $('step2Options');
-          box.innerHTML = '';
-          t.step2Options.forEach((opt, i) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'option';
-            btn.innerHTML = `<span class="k">${i + 1}</span>${opt.label}`;
-            btn.addEventListener('click', () => handleStep2Pick(i, state.taskId));
-            box.appendChild(btn);
-          });
-        }
+  $('step1Area').hidden = !showStep1;
+  $('step2Area').hidden = !showStep2;
+  $('manualRoundArea').hidden = !showManual1;
+  $('manualProdArea').hidden = !showManual2;
 
-        if (showManual1) {
-          $('manualRoundPrompt').textContent = 'Runde jeden Faktor auf die höchste Stelle (ungleich 0) – gegensinnig (ein Faktor auf-, einer ab). Komma oder Punkt möglich.';
-          renderManualInputs();
-        }
+  if (state.step < 3) {
+    $('estimateArea').hidden = true;
+    $('estimateArea').innerHTML = '';
+    $('feedbackArea').innerHTML = '';
+    $('nextBtn').hidden = true;
+  }
 
-        if (showManual2) {
-          $('manualProdPrompt').textContent = `Berechne nun das Produkt deiner Rundungen: ${state.chosenRounded.map(fmt).join(' · ')}`;
-          const inp = $('manualProdInput');
-          if (!inp.hidden && !inp.disabled) keepFocus(() => inp.focus());
-        }
-      }
+  if (showStep1) {
+    $('step1Prompt').textContent = 'Wähle eine gegensinnige Rundung (beide Möglichkeiten sind gültig – die andere Variante bringt +5 Pluspunkte).';
+    const box = $('step1Options');
+    box.innerHTML = '';
+    t.step1Options.forEach((opt, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'option';
+      btn.innerHTML = `<span class="k">${i + 1}</span>${opt.label}`;
+      btn.addEventListener('click', () => handleStep1Pick(i, state.taskId));
+      box.appendChild(btn);
+    });
+  }
+
+  if (showStep2) {
+    $('step2Prompt').textContent = `Berechne den Überschlag für: ${state.chosenRounded.map(fmt).join(' · ')}`;
+    const box = $('step2Options');
+    box.innerHTML = '';
+    t.step2Options.forEach((opt, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'option';
+      btn.innerHTML = `<span class="k">${i + 1}</span>${opt.label}`;
+      btn.addEventListener('click', () => handleStep2Pick(i, state.taskId));
+      box.appendChild(btn);
+    });
+  }
+
+  if (showManual1) {
+    $('manualRoundPrompt').textContent = 'Runde jeden Faktor auf die höchste Stelle (ungleich 0) – gegensinnig (ein Faktor auf-, einer ab). Komma oder Punkt möglich.';
+    renderManualInputs();
+  }
+
+  if (showManual2) {
+    $('manualProdPrompt').textContent = `Berechne nun das Produkt deiner Rundungen: ${state.chosenRounded.map(fmt).join(' · ')}`;
+    const inp = $('manualProdInput');
+    if (!inp.hidden && !inp.disabled) keepFocus(() => inp.focus());
+  }
+}
 
       function handleStep1Pick(index, taskIdAtClick) {
         if (state.step !== 1) return;
