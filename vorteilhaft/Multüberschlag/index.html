@@ -697,68 +697,76 @@
       }
 
       function bonusPointsForRel(r) {
-        if (r < 0.05) return 5;
-        if (r < 0.10) return 3;
-        if (r < 0.15) return 2;
-        if (r < 0.20) return 1;
-        return 0;
+  if (r < 0.05) return 5;
+  if (r < 0.10) return 3;
+  if (r < 0.15) return 2;
+  if (r < 0.20) return 1;
+  return 0;
+}
+
+function expectedDirectionFor(est, exact) {
+  const rel = Math.abs(est - exact) / Math.max(Math.abs(exact), 1e-9);
+  if (rel < 0.05) return 'equal';
+  return est > exact ? 'over' : 'under';
+}
+
+function renderEstimateStep(ok, summary) {
+  const exact = state.task.exactProduct;
+  const est = state.task.activeRoundedProduct ?? state.task.roundedProduct;
+  const rel = Math.abs(est - exact) / Math.max(Math.abs(exact), 1e-9);
+  const pct = Math.round(rel * 100);
+  const expectedDir = expectedDirectionFor(est, exact);
+
+  const area = $('estimateArea');
+  area.hidden = false;
+  area.innerHTML = `
+    <div class="step-label">Schritt 3 · Abschätzen</div>
+    <div class="small lbl">Liegt dein Überschlag (${fmt(est)}) eher über, unter oder etwa gleich dem exakten Produkt?</div>
+    <div class="row">
+      <button type="button" class="chip chip--sm" data-estimate="over">Eher größer (zu hoch)</button>
+      <button type="button" class="chip chip--sm" data-estimate="equal">Etwa gleich</button>
+      <button type="button" class="chip chip--sm" data-estimate="under">Eher kleiner (zu niedrig)</button>
+    </div>
+    <div id="estimateResult" class="xs mute"></div>
+  `;
+
+  area.querySelectorAll('[data-estimate]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.estimateResolved) return;
+      state.estimateResolved = true;
+      const picked = btn.dataset.estimate;
+      const hit = picked === expectedDir;
+      area.querySelectorAll('[data-estimate]').forEach((b) => (b.disabled = true));
+      btn.classList.add(hit ? 'is-ok' : 'is-bad');
+
+      const pts = hit ? bonusPointsForRel(rel) : 0;
+      state.estimateBonus = pts;
+      if (pts > 0) {
+        state.points += pts;
+        if (state.scoreSnapshot) {
+          state.scoreSnapshot.estimate = pts;
+          state.scoreSnapshot.total += pts;
+        }
+        updateStats();
       }
 
-      function renderEstimateStep(ok, summary) {
-        const exact = state.task.exactProduct;
-        const est = state.task.activeRoundedProduct ?? state.task.roundedProduct;
-        const rel = Math.abs(est - exact) / Math.max(Math.abs(exact), 1e-9);
-        const pct = Math.round(rel * 100);
-        const expectedDir = est >= exact ? 'over' : 'under';
-
-        const area = $('estimateArea');
-        area.hidden = false;
-        area.innerHTML = `
-          <div class="step-label">Schritt 3 · Abschätzen</div>
-          <div class="small lbl">Liegt dein Überschlag (${fmt(est)}) eher über oder unter dem exakten Produkt?</div>
-          <div class="row">
-            <button type="button" class="chip chip--sm" data-estimate="over">Eher größer (zu hoch)</button>
-            <button type="button" class="chip chip--sm" data-estimate="under">Eher kleiner (zu niedrig)</button>
-          </div>
-          <div id="estimateResult" class="xs mute"></div>
-        `;
-
-        area.querySelectorAll('[data-estimate]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (state.estimateResolved) return;
-            state.estimateResolved = true;
-            const hit = btn.dataset.estimate === expectedDir;
-            area.querySelectorAll('[data-estimate]').forEach((b) => (b.disabled = true));
-            btn.classList.add(hit ? 'is-ok' : 'is-bad');
-
-            const pts = hit ? bonusPointsForRel(rel) : 0;
-            state.estimateBonus = pts;
-            if (pts > 0) {
-              state.points += pts;
-              if (state.scoreSnapshot) {
-                state.scoreSnapshot.estimate = pts;
-                state.scoreSnapshot.total += pts;
-              }
-              updateStats();
-            }
-
-            const infoSuffix = `Abweichung: ${pct} % (Exakt: ${fmt(exact)}, Überschlag: ${fmt(est)}).`;
-            const resEl = $('estimateResult');
-            if (hit) {
-              if (pts > 0) resEl.textContent = `+${pts} Zusatzpunkt${pts === 1 ? '' : 'e'}! ${infoSuffix}`;
-              else resEl.textContent = `Richtung stimmt, aber 0 Pluspunkte (Abweichung ≥ 20 %). ${infoSuffix}`;
-            } else {
-              resEl.textContent = `Kein Abzug. ${infoSuffix}`;
-            }
-
-            const pending = state.pendingFinish || { ok, summary };
-            revealResultAndNext(pending.ok, pending.summary);
-          });
-        });
-
-        try { area.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+      const infoSuffix = `Abweichung: ${pct} % (Exakt: ${fmt(exact)}, Überschlag: ${fmt(est)}).`;
+      const resEl = $('estimateResult');
+      if (hit) {
+        if (pts > 0) resEl.textContent = `+${pts} Zusatzpunkt${pts === 1 ? '' : 'e'}! ${infoSuffix}`;
+        else resEl.textContent = `Richtung stimmt, aber 0 Pluspunkte (Abweichung ≥ 20 %). ${infoSuffix}`;
+      } else {
+        const expLabel = { over: 'eher größer', under: 'eher kleiner', equal: 'etwa gleich' }[expectedDir];
+        resEl.textContent = `Kein Abzug. Erwartet wäre „${expLabel}". ${infoSuffix}`;
       }
 
+      const pending = state.pendingFinish || { ok, summary };
+      revealResultAndNext(pending.ok, pending.summary);
+    });
+  });
+
+  try { area.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+}
       function revealResultAndNext(ok, summary) {
         const t = state.task;
         const notesHtml = state.chosenNotes.map((n) => `<div class="chain-step">${n}</div>`).join('');
