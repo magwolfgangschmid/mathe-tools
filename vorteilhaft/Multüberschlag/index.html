@@ -491,7 +491,6 @@
           field.appendChild(lbl); field.appendChild(inp); wrap.appendChild(field);
         });
       }
-
       function render() {
   ensureFallbackHeader();
   syncControls();
@@ -559,214 +558,220 @@
   }
 }
 
-      function handleStep1Pick(index, taskIdAtClick) {
-        if (state.step !== 1) return;
-        if (taskIdAtClick !== state.taskId) return;
-        const opt = state.task.step1Options[index];
-        if (!opt) return;
-        const buttons = Array.from($('step1Options').querySelectorAll('button'));
-        buttons.forEach((b) => (b.disabled = true));
+function handleStep1Pick(index, taskIdAtClick) {
+  if (state.step !== 1) return;
+  if (taskIdAtClick !== state.taskId) return;
+  const opt = state.task.step1Options[index];
+  if (!opt) return;
+  const buttons = Array.from($('step1Options').querySelectorAll('button'));
+  buttons.forEach((b) => (b.disabled = true));
 
-        if (opt.ok) {
-          buttons[index].classList.add('is-ok');
-          state.chosenRounded = opt.rounded.slice();
-          state.chosenNotes = state.task.notes.slice();
-          state.task.activeRoundedProduct = state.chosenRounded.reduce((a, b) => a * b, 1);
-          state.task.step2Options = buildStep2Options(state.chosenRounded, state.task.exactProduct);
+  if (opt.ok) {
+    buttons[index].classList.add('is-ok');
+    state.chosenRounded = opt.rounded.slice();
+    state.chosenNotes = state.task.notes.slice();
+    state.task.activeRoundedProduct = state.chosenRounded.reduce((a, b) => a * b, 1);
+    state.task.step2Options = buildStep2Options(state.chosenRounded, state.task.exactProduct);
 
-          if (opt.isAltValid) {
-            state.roundBonus = 5;
-            state.chosenNotes.unshift(`Pluspunkte: Zweite gültige Rundung gewählt (+5 Punkte). Andere Möglichkeit: ${opt.otherLabel}.`);
-          } else if (opt.otherLabel) {
-            state.chosenNotes.unshift(`Hinweis: Andere gültige gegensinnige Rundung wäre ${opt.otherLabel} (bei Wahl dieser Variante gäbe es +5 Pluspunkte).`);
-          }
+    if (opt.isAltValid) {
+      state.roundBonus = 5;
+      state.chosenNotes.unshift(`Pluspunkte: Zweite gültige Rundung gewählt (+5 Punkte). Andere Möglichkeit: ${opt.otherLabel}.`);
+    } else if (opt.otherLabel) {
+      state.chosenNotes.unshift(`Hinweis: Andere gültige gegensinnige Rundung wäre ${opt.otherLabel} (bei Wahl dieser Variante gäbe es +5 Pluspunkte).`);
+    }
 
-          state.step = 2;
-          $('feedbackArea').innerHTML = `<div class="feedback feedback--ok"><div class="fb-title">${opt.isAltValid ? 'Gut gerundet (+5 Pluspunkte)!' : 'Gut gerundet!'}</div><div class="fb-note">${opt.reason}</div></div>`;
-          render();
-        } else {
-          buttons[index].classList.add('is-bad');
-          state.streak = 0;
-          updateStats();
-          $('feedbackArea').innerHTML = `<div class="feedback feedback--bad"><div class="fb-title">Noch nicht ganz</div><div class="fb-note">${opt.reason}</div></div>`;
-          const capturedTaskId = state.taskId;
-          setTimeout(() => {
-            if (state.taskId === capturedTaskId && state.step === 1) render();
-          }, 650);
-        }
+    state.step = 2;
+    $('feedbackArea').innerHTML = `<div class="feedback feedback--ok"><div class="fb-title">${opt.isAltValid ? 'Gut gerundet (+5 Pluspunkte)!' : 'Gut gerundet!'}</div><div class="fb-note">${opt.reason}</div></div>`;
+    render();
+  } else {
+    buttons[index].classList.add('is-bad');
+    state.streak = 0;
+    updateStats();
+    $('feedbackArea').innerHTML = `<div class="feedback feedback--bad"><div class="fb-title">Noch nicht ganz</div><div class="fb-note">${opt.reason}</div></div>`;
+    const capturedTaskId = state.taskId;
+    setTimeout(() => {
+      if (state.taskId === capturedTaskId && state.step === 1) render();
+    }, 650);
+  }
+}
+
+function handleStep2Pick(index, taskIdAtClick) {
+  if (state.step !== 2) return;
+  if (taskIdAtClick !== state.taskId) return;
+  const opt = state.task.step2Options[index];
+  if (!opt) return;
+  const buttons = Array.from($('step2Options').querySelectorAll('button'));
+  buttons.forEach((b) => (b.disabled = true));
+
+  const expectedProd = state.task.activeRoundedProduct ?? state.chosenRounded.reduce((a, b) => a * b, 1);
+  if (opt.ok) {
+    buttons[index].classList.add('is-ok');
+    state.chosenProduct = expectedProd;
+    finishTask(true, 'Überschlag korrekt berechnet.');
+  } else {
+    buttons[index].classList.add('is-bad');
+    const okIdx = state.task.step2Options.findIndex((o) => o.ok);
+    if (okIdx >= 0) buttons[okIdx].classList.add('is-ok');
+    state.chosenProduct = expectedProd;
+    finishTask(false, `Passend wäre ${fmt(expectedProd)}.`);
+  }
+}
+
+function validateManualRoundings() {
+  const factors = state.task.factors;
+  const values = [];
+  for (let i = 0; i < factors.length; i++) {
+    const val = parseNum($(`roundInput_${i}`).value);
+    if (!Number.isFinite(val) || val <= 0) {
+      $('manualRoundHints').innerHTML = `<div class="hint is-bad">Bitte bei Faktor ${i + 1} eine gültige positive Zahl eingeben.</div>`;
+      return;
+    }
+    values.push(val);
+  }
+
+  const notes = []; const dirs = [];
+  for (let i = 0; i < factors.length; i++) {
+    const f = factors[i]; const r = values[i]; const diff = r - f;
+    const step = stepForFactor(f);
+    const rDown = roundDown(f, step); const rUp = roundUp(f, step);
+    if (Math.abs(diff) < 1e-9) {
+      if (!isAllowedException(f)) {
+        $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} darf nicht unverändert bleiben (Ausnahme gilt nur für 10<sup>k</sup> oder 5 · 10<sup>k</sup>).</div>`;
+        return;
       }
-
-      function handleStep2Pick(index, taskIdAtClick) {
-        if (state.step !== 2) return;
-        if (taskIdAtClick !== state.taskId) return;
-        const opt = state.task.step2Options[index];
-        if (!opt) return;
-        const buttons = Array.from($('step2Options').querySelectorAll('button'));
-        buttons.forEach((b) => (b.disabled = true));
-
-        const expectedProd = state.task.activeRoundedProduct ?? state.chosenRounded.reduce((a, b) => a * b, 1);
-        if (opt.ok) {
-          buttons[index].classList.add('is-ok');
-          state.chosenProduct = expectedProd;
-          finishTask(true, 'Überschlag korrekt berechnet.');
-        } else {
-          buttons[index].classList.add('is-bad');
-          const okIdx = state.task.step2Options.findIndex((o) => o.ok);
-          if (okIdx >= 0) buttons[okIdx].classList.add('is-ok');
-          state.chosenProduct = expectedProd;
-          finishTask(false, `Passend wäre ${fmt(expectedProd)}.`);
-        }
+      dirs.push(0);
+      notes.push(`Hinweis: Faktor ${fmt(f)} blieb unverändert (dekadische Einheit / 5er-Faktor) – kein Ausgleichsrunden, Abweichungsrichtung besonders prüfen.`);
+    } else {
+      const isValidPlace = (Math.abs(r - rDown) < 1e-9 || Math.abs(r - rUp) < 1e-9);
+      if (!isValidPlace) {
+        $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} bitte auf die höchste Stelle runden (${fmt(rDown)} oder ${fmt(rUp)}).</div>`;
+        return;
       }
+      dirs.push(diff > 0 ? 1 : -1);
+    }
+  }
 
-      function validateManualRoundings() {
-        const factors = state.task.factors;
-        const values = [];
-        for (let i = 0; i < factors.length; i++) {
-          const val = parseNum($(`roundInput_${i}`).value);
-          if (!Number.isFinite(val) || val <= 0) {
-            $('manualRoundHints').innerHTML = `<div class="hint is-bad">Bitte bei Faktor ${i + 1} eine gültige positive Zahl eingeben.</div>`;
-            return;
-          }
-          values.push(val);
-        }
+  if (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0)) {
+    $('manualRoundHints').innerHTML = `<div class="hint is-warn">Bitte gegensinnig runden: mindestens einen Faktor auf- und einen abrunden.</div>`;
+    return;
+  }
 
-        const notes = []; const dirs = [];
-        for (let i = 0; i < factors.length; i++) {
-          const f = factors[i]; const r = values[i]; const diff = r - f;
-          const step = stepForFactor(f);
-          const rDown = roundDown(f, step); const rUp = roundUp(f, step);
-          if (Math.abs(diff) < 1e-9) {
-            if (!isAllowedException(f)) {
-              $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} darf nicht unverändert bleiben (Ausnahme gilt nur für 10<sup>k</sup> oder 5 · 10<sup>k</sup>).</div>`;
-              return;
-            }
-            dirs.push(0);
-            notes.push(`Hinweis: Faktor ${fmt(f)} blieb unverändert (dekadische Einheit / 5er-Faktor) – kein Ausgleichsrunden, Abweichungsrichtung besonders prüfen.`);
-          } else {
-            const isValidPlace = (Math.abs(r - rDown) < 1e-9 || Math.abs(r - rUp) < 1e-9);
-            if (!isValidPlace) {
-              $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} bitte auf die höchste Stelle runden (${fmt(rDown)} oder ${fmt(rUp)}).</div>`;
-              return;
-            }
-            dirs.push(diff > 0 ? 1 : -1);
-          }
-        }
+  state.chosenRounded = values;
+  state.chosenNotes = notes;
+  state.task.activeRoundedProduct = values.reduce((a, b) => a * b, 1);
+  state.roundBonus = 0;
+  state.step = 2;
+  $('manualRoundHints').innerHTML = '';
+  $('feedbackArea').innerHTML = '';
+  render();
+}
 
-        if (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0)) {
-          $('manualRoundHints').innerHTML = `<div class="hint is-warn">Bitte gegensinnig runden: mindestens einen Faktor auf- und einen abrunden.</div>`;
-          return;
-        }
+function validateManualProduct() {
+  const val = parseNum($('manualProdInput').value);
+  if (!Number.isFinite(val)) {
+    $('feedbackArea').innerHTML = `<div class="feedback feedback--hint"><div class="fb-title">Zahl fehlt</div><div class="fb-note">Bitte ein Produkt eingeben.</div></div>`;
+    return;
+  }
+  const expected = state.task.activeRoundedProduct ?? state.chosenRounded.reduce((a, b) => a * b, 1);
+  const ok = Math.abs(val - expected) <= Math.max(1e-6, Math.abs(expected) * 0.02);
+  state.chosenProduct = expected;
+  if (ok) finishTask(true, `Dein Überschlag ${fmt(val)} stimmt mit ${state.chosenRounded.map(fmt).join(' · ')} überein.`);
+  else finishTask(false, `Erwartet wäre ${fmt(expected)} (aus ${state.chosenRounded.map(fmt).join(' · ')}); eingegeben: ${fmt(val)}.`);
+}
 
-        state.chosenRounded = values;
-        state.chosenNotes = notes;
-        state.task.activeRoundedProduct = values.reduce((a, b) => a * b, 1);
-        state.roundBonus = 0;
-        state.step = 2;
-        $('manualRoundHints').innerHTML = '';
-        $('feedbackArea').innerHTML = '';
-        render();
-      }
-
-      function validateManualProduct() {
-        const val = parseNum($('manualProdInput').value);
-        if (!Number.isFinite(val)) {
-          $('feedbackArea').innerHTML = `<div class="feedback feedback--hint"><div class="fb-title">Zahl fehlt</div><div class="fb-note">Bitte ein Produkt eingeben.</div></div>`;
-          return;
-        }
-        const expected = state.task.activeRoundedProduct ?? state.chosenRounded.reduce((a, b) => a * b, 1);
-        const ok = Math.abs(val - expected) <= Math.max(1e-6, Math.abs(expected) * 0.02);
-        state.chosenProduct = expected;
-        if (ok) finishTask(true, `Dein Überschlag ${fmt(val)} stimmt mit ${state.chosenRounded.map(fmt).join(' · ')} überein.`);
-        else finishTask(false, `Erwartet wäre ${fmt(expected)} (aus ${state.chosenRounded.map(fmt).join(' · ')}); eingegeben: ${fmt(val)}.`);
-      }
-
-      function finishTask(ok, summary) {
-        state.step = 3;
-        applyScore(ok);
-        state.pendingFinish = { ok, summary };
-        $('feedbackArea').innerHTML = '';
-        $('nextBtn').hidden = true;
-        $('nextBtn').disabled = true;
-        if (state.estimateResolved) {
-          $('estimateArea').hidden = true;
-          $('estimateArea').innerHTML = '';
-          revealResultAndNext(ok, summary);
-          return;
-        }
-        renderEstimateStep(ok, summary);
-      }
-
+function finishTask(ok, summary) {
+  state.step = 3;
+  applyScore(ok);
+  state.pendingFinish = { ok, summary };
+  $('feedbackArea').innerHTML = '';
+  $('nextBtn').hidden = true;
+  $('nextBtn').disabled = true;
+  if (state.estimateResolved) {
+    $('estimateArea').hidden = true;
+    $('estimateArea').innerHTML = '';
+    revealResultAndNext(ok, summary);
+    return;
+  }
+  renderEstimateStep(ok, summary);
+}
       function bonusPointsForRel(r) {
-  if (r < 0.05) return 5;
-  if (r < 0.10) return 3;
-  if (r < 0.15) return 2;
-  if (r < 0.20) return 1;
-  return 0;
-}
-
-function expectedDirectionFor(est, exact) {
-  const rel = Math.abs(est - exact) / Math.max(Math.abs(exact), 1e-9);
-  if (rel < 0.05) return 'equal';
-  return est > exact ? 'over' : 'under';
-}
-
-function renderEstimateStep(ok, summary) {
-  const exact = state.task.exactProduct;
-  const est = state.task.activeRoundedProduct ?? state.task.roundedProduct;
-  const rel = Math.abs(est - exact) / Math.max(Math.abs(exact), 1e-9);
-  const pct = Math.round(rel * 100);
-  const expectedDir = expectedDirectionFor(est, exact);
-
-  const area = $('estimateArea');
-  area.hidden = false;
-  area.innerHTML = `
-    <div class="step-label">Schritt 3 · Abschätzen</div>
-    <div class="small lbl">Liegt dein Überschlag (${fmt(est)}) eher über, unter oder etwa gleich dem exakten Produkt?</div>
-    <div class="row">
-      <button type="button" class="chip chip--sm" data-estimate="over">Eher größer (zu hoch)</button>
-      <button type="button" class="chip chip--sm" data-estimate="equal">Etwa gleich</button>
-      <button type="button" class="chip chip--sm" data-estimate="under">Eher kleiner (zu niedrig)</button>
-    </div>
-    <div id="estimateResult" class="xs mute"></div>
-  `;
-
-  area.querySelectorAll('[data-estimate]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (state.estimateResolved) return;
-      state.estimateResolved = true;
-      const picked = btn.dataset.estimate;
-      const hit = picked === expectedDir;
-      area.querySelectorAll('[data-estimate]').forEach((b) => (b.disabled = true));
-      btn.classList.add(hit ? 'is-ok' : 'is-bad');
-
-      const pts = hit ? bonusPointsForRel(rel) : 0;
-      state.estimateBonus = pts;
-      if (pts > 0) {
-        state.points += pts;
-        if (state.scoreSnapshot) {
-          state.scoreSnapshot.estimate = pts;
-          state.scoreSnapshot.total += pts;
-        }
-        updateStats();
+        if (r < 0.05) return 5;
+        if (r < 0.10) return 3;
+        if (r < 0.15) return 2;
+        if (r < 0.20) return 1;
+        return 0;
       }
 
-      const infoSuffix = `Abweichung: ${pct} % (Exakt: ${fmt(exact)}, Überschlag: ${fmt(est)}).`;
-      const resEl = $('estimateResult');
-      if (hit) {
-        if (pts > 0) resEl.textContent = `+${pts} Zusatzpunkt${pts === 1 ? '' : 'e'}! ${infoSuffix}`;
-        else resEl.textContent = `Richtung stimmt, aber 0 Pluspunkte (Abweichung ≥ 20 %). ${infoSuffix}`;
-      } else {
-        const expLabel = { over: 'eher größer', under: 'eher kleiner', equal: 'etwa gleich' }[expectedDir];
-        resEl.textContent = `Kein Abzug. Erwartet wäre „${expLabel}". ${infoSuffix}`;
+      function expectedDirectionFor(est, exact) {
+        const rel = Math.abs(est - exact) / Math.max(Math.abs(exact), 1e-9);
+        if (rel < 0.20) return 'equal';
+        return est > exact ? 'over' : 'under';
       }
 
-      const pending = state.pendingFinish || { ok, summary };
-      revealResultAndNext(pending.ok, pending.summary);
-    });
-  });
+      function estimateBonusFor(picked, expectedDir, rel) {
+        if (picked !== expectedDir) return 0;
+        if (expectedDir === 'equal') return bonusPointsForRel(rel);
+        return 5;
+      }
 
-  try { area.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
-}
+      function renderEstimateStep(ok, summary) {
+        const exact = state.task.exactProduct;
+        const est = state.task.activeRoundedProduct ?? state.task.roundedProduct;
+        const rel = Math.abs(est - exact) / Math.max(Math.abs(exact), 1e-9);
+        const pct = Math.round(rel * 100);
+        const expectedDir = expectedDirectionFor(est, exact);
+
+        const area = $('estimateArea');
+        area.hidden = false;
+        area.innerHTML = `
+          <div class="step-label">Schritt 3 · Abschätzen</div>
+          <div class="small lbl">Liegt dein Überschlag (${fmt(est)}) eher über, unter oder etwa gleich dem exakten Produkt?</div>
+          <div class="row">
+            <button type="button" class="chip chip--sm" data-estimate="over">Eher größer (zu hoch)</button>
+            <button type="button" class="chip chip--sm" data-estimate="equal">Etwa gleich</button>
+            <button type="button" class="chip chip--sm" data-estimate="under">Eher kleiner (zu niedrig)</button>
+          </div>
+          <div id="estimateResult" class="xs mute"></div>
+        `;
+
+        area.querySelectorAll('[data-estimate]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (state.estimateResolved) return;
+            state.estimateResolved = true;
+            const picked = btn.dataset.estimate;
+            const hit = picked === expectedDir;
+            area.querySelectorAll('[data-estimate]').forEach((b) => (b.disabled = true));
+            btn.classList.add(hit ? 'is-ok' : 'is-bad');
+
+            const pts = estimateBonusFor(picked, expectedDir, rel);
+            state.estimateBonus = pts;
+            if (pts > 0) {
+              state.points += pts;
+              if (state.scoreSnapshot) {
+                state.scoreSnapshot.estimate = pts;
+                state.scoreSnapshot.total += pts;
+              }
+              updateStats();
+            }
+
+            const infoSuffix = `Abweichung: ${pct} % (Exakt: ${fmt(exact)}, Überschlag: ${fmt(est)}).`;
+            const resEl = $('estimateResult');
+            if (hit) {
+              if (pts > 0) resEl.textContent = `+${pts} Zusatzpunkt${pts === 1 ? '' : 'e'}! ${infoSuffix}`;
+              else resEl.textContent = `Richtung stimmt, aber 0 Pluspunkte. ${infoSuffix}`;
+            } else {
+              const expLabel = { over: 'eher größer', under: 'eher kleiner', equal: 'etwa gleich' }[expectedDir];
+              resEl.textContent = `Kein Abzug. Erwartet wäre „${expLabel}". ${infoSuffix}`;
+            }
+
+            const pending = state.pendingFinish || { ok, summary };
+            revealResultAndNext(pending.ok, pending.summary);
+          });
+        });
+
+        try { area.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+      }
+
       function revealResultAndNext(ok, summary) {
         const t = state.task;
         const notesHtml = state.chosenNotes.map((n) => `<div class="chain-step">${n}</div>`).join('');
