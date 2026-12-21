@@ -605,11 +605,18 @@ function renderManualInputs() {
     const field = document.createElement('div'); field.className = 'field';
     const lbl = document.createElement('label'); lbl.htmlFor = `roundInput_${i}`; lbl.textContent = `Faktor ${i + 1} (${fmt(f)})`;
     const inp = document.createElement('input'); inp.id = `roundInput_${i}`; inp.className = 'input';
-    inp.type = 'text'; inp.inputMode = 'decimal'; inp.autocomplete = 'off'; inp.placeholder = fmt(state.task.rounded[i]);
+    inp.type = 'text'; inp.inputMode = 'decimal'; inp.autocomplete = 'off';
+    // Platzhalter bewusst neutral – keine Lösung verraten.
+    const step = stepForFactor(f);
+    if (step <= 1) {
+      inp.placeholder = 'unverändert';
+    } else {
+      inp.placeholder = '?';
+    }
+    inp.setAttribute('aria-label', `Gerundeter Wert für Faktor ${fmt(f)}`);
     field.appendChild(lbl); field.appendChild(inp); wrap.appendChild(field);
   });
 }
-
 function render() {
   ensureFallbackHeader();
   syncControls();
