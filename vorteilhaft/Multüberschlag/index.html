@@ -310,14 +310,39 @@
         const lo = cfg.minInt != null ? cfg.minInt : Math.max(4, Math.floor((cfg.maxInt || 120) * 0.25));
         return randInt(lo, cfg.maxInt || 120);
       }
-      function buildOpposingRounding(factors, cfg) {
+
+    function buildOpposingRounding(factors, cfg) {
   const n = factors.length;
+
+  // Welche Faktoren sind tatsächlich rundbar?
+  const roundableIdx = [];
+  for (let i = 0; i < n; i++) {
+    const f = factors[i]; const step = stepForFactor(f);
+    if (step <= 1) continue;
+    if (isAllowedException(f)) continue;
+    if (Math.abs(f / step - Math.round(f / step)) < 1e-9) continue;
+    roundableIdx.push(i);
+  }
+
+  if (roundableIdx.length === 0) return null;
+
+  // Sonderfall: nur 1 rundbarer Faktor → kaufmännische Standardrundung
+  if (roundableIdx.length === 1) {
+    const i = roundableIdx[0];
+    const step = stepForFactor(factors[i]);
+    const rounded = factors.slice();
+    const r = cleanDec(Math.round(factors[i] / step) * step);
+    if (Math.abs(r - factors[i]) < 1e-9) return null;
+    rounded[i] = r;
+    return { rounded, notes: [] };
+  }
+
+  // ≥ 2 rundbare Faktoren → gegensinnige Rundung
   const rounded = factors.slice(); const notes = []; const dirs = new Array(n).fill(0);
   const idxOrder = shuffle(Array.from({ length: n }, (_, i) => i));
   let upIdx = -1, downIdx = -1;
   for (const i of idxOrder) {
     const step = stepForFactor(factors[i]);
-    // 1-stellige Faktoren (step === 1) werden nicht gerundet – neutral
     if (step <= 1) continue;
     const up = roundUp(factors[i], step); const down = roundDown(factors[i], step);
     if (upIdx === -1 && up > factors[i] + 1e-9) upIdx = i;
@@ -334,7 +359,6 @@
   for (let i = 0; i < n; i++) {
     if (dirs[i] !== 0 || rounded[i] !== factors[i]) continue;
     const step = stepForFactor(factors[i]);
-    // 1-stellige Faktoren bleiben unverändert (dirs[i] = 0)
     if (step <= 1) { rounded[i] = factors[i]; dirs[i] = 0; continue; }
     const cand = Math.round(factors[i] / step) * step;
     if (cand > 0 && Math.abs(cand - factors[i]) > 1e-9) { rounded[i] = cand; dirs[i] = cand > factors[i] ? 1 : -1; }
@@ -343,12 +367,15 @@
   }
   const activeDirs = dirs.filter((d) => d !== 0);
   if (activeDirs.length === 0) return null;
-  // Gegensinnigkeit nur verlangen, wenn ≥ 2 Faktoren gerundet werden
   if (activeDirs.length >= 2 && (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0))) return null;
   return { rounded, notes };
 }
 
 function buildAlternateOpposingRounding(factors, primaryRounded) {
+  // Alternative nur, wenn ≥ 2 Faktoren aktiv gerundet wurden
+  const activeRounded = primaryRounded.filter((r, i) => Math.abs(r - factors[i]) > 1e-9).length;
+  if (activeRounded < 2) return null;
+
   const n = factors.length;
   const alt = factors.map((f) => { const step = stepForFactor(f); return { f, step, up: roundUp(f, step), down: roundDown(f, step) }; });
   const dirs = factors.map((f, i) => { const r = primaryRounded[i]; if (Math.abs(r - f) < 1e-9) return 0; return r > f ? 1 : -1; });
@@ -379,11 +406,14 @@ function buildStep1Options(factors, correctRounded, cfg) {
   const shifted = factors.map((_, i) => fmt(i === 0 ? correctRounded[i] * 10 : correctRounded[i])).join(' · ');
   const doubleFactor = correctRounded.map((v, i) => fmt(i === factors.length - 1 ? v * 2 : v)).join(' · ');
 
+  const activeRounded = correctRounded.filter((r, i) => Math.abs(r - factors[i]) > 1e-9).length;
+  const primaryReason = activeRounded < 2
+    ? 'Nach kaufmännischer Regel gerundet (nur ein Faktor war rundbar).'
+    : (altLabel ? `Gegensinnig gerundet! Auch möglich wäre: ${altLabel}.` : 'Gegensinnig gerundet – die Rundungsfehler gleichen sich teilweise aus.');
+
   const candidates = [{
     label: primaryLabel, rounded: correctRounded.slice(), ok: true, isAltValid: false, otherLabel: altLabel,
-    reason: altLabel
-      ? `Gegensinnig gerundet! Auch möglich wäre: ${altLabel}.`
-      : 'Gegensinnig gerundet – die Rundungsfehler gleichen sich teilweise aus.'
+    reason: primaryReason
   }];
   if (altRounded && altLabel !== primaryLabel) {
     candidates.push({
@@ -449,8 +479,6 @@ function generateTask() {
   for (let attempt = 0; attempt < 800; attempt++) {
     let factors;
     if (cfg.profile === '1×2') {
-      // Position 0: 1-stellig (2–9), wird nicht gerundet
-      // Position 1..n: 2-stellig (12–98, nicht auf 10er-Grenze), wird gerundet
       factors = Array.from({ length: state.factorCount }, (_, idx) => {
         if (idx === 0) return randInt(2, 9);
         let n; do { n = randInt(12, 98); } while (n % 10 === 0);
@@ -488,7 +516,7 @@ function generateTask() {
 
   if (fallbackCandidate) return fallbackCandidate;
 
-  // Stufenabhängiger Fallback (statt hart codiertem 48 · 21)
+  // Stufenabhängiger Fallback
   let factors;
   if (cfg.profile === '1×2') {
     factors = [7, 43];
@@ -564,6 +592,7 @@ function renderHelp() {
       <li>Runde jeden Faktor auf die <strong>höchste Stelle ungleich 0</strong> (z. B. 52 → 50 oder 60; 0,48 → 0,4 oder 0,5).</li>
       <li>Runde bei 2 Faktoren <strong>gegensinnig</strong> (ein Faktor auf-, der andere ab).</li>
       <li>Bei 3–4 Faktoren sollten mindestens zwei Faktoren gegensinnig gerundet werden.</li>
+      <li>Ist nur ein Faktor rundbar (z. B. 1-stellig × 2-stellig), wird er nach <strong>kaufmännischer Regel</strong> gerundet.</li>
       <li><strong>Ausnahme mit Hinweis:</strong> Nur 10<sup>k</sup> (z. B. 0,1; 1; 10; 100) oder 5 · 10<sup>k</sup> (z. B. 0,5; 5; 50) dürfen unverändert bleiben.</li>
       <li><strong>Bonus:</strong> Korrekte Abschätz-Richtung bis +5; zweite gültige gegensinnige Rundung nach der Schätzung +5.</li>
     </ul>
@@ -717,27 +746,56 @@ function validateManualRoundings() {
     values.push(val);
   }
 
+  const roundableIdx = [];
+  for (let i = 0; i < factors.length; i++) {
+    const f = factors[i]; const step = stepForFactor(f);
+    if (step <= 1) continue;
+    if (isAllowedException(f)) continue;
+    if (Math.abs(f / step - Math.round(f / step)) < 1e-9) continue;
+    roundableIdx.push(i);
+  }
+  const singleRoundable = roundableIdx.length === 1;
+
   const notes = []; const dirs = [];
   for (let i = 0; i < factors.length; i++) {
     const f = factors[i]; const r = values[i]; const diff = r - f;
     const step = stepForFactor(f);
+
     if (step <= 1) {
-      // 1-stellige Faktoren bleiben unverändert (kein Runden möglich)
       if (Math.abs(diff) > 1e-9) {
         $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} ist 1-stellig und bleibt unverändert.</div>`;
         return;
       }
-      dirs.push(0);
-      continue;
+      dirs.push(0); continue;
     }
-    const rDown = roundDown(f, step); const rUp = roundUp(f, step);
-    if (Math.abs(diff) < 1e-9) {
-      if (!isAllowedException(f)) {
-        $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} darf nicht unverändert bleiben (Ausnahme gilt nur für 10<sup>k</sup> oder 5 · 10<sup>k</sup>).</div>`;
+    if (isAllowedException(f)) {
+      if (Math.abs(diff) > 1e-9) {
+        $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} ist Ausnahme (10<sup>k</sup> / 5·10<sup>k</sup>) und bleibt unverändert.</div>`;
         return;
       }
       dirs.push(0);
       notes.push(`Hinweis: Faktor ${fmt(f)} blieb unverändert (dekadische Einheit / 5er-Faktor) – kein Ausgleichsrunden, Abweichungsrichtung besonders prüfen.`);
+      continue;
+    }
+    if (Math.abs(f / step - Math.round(f / step)) < 1e-9) {
+      if (Math.abs(diff) > 1e-9) {
+        $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} ist bereits an der höchsten Stelle (keine Rundung nötig).</div>`;
+        return;
+      }
+      dirs.push(0); continue;
+    }
+    if (Math.abs(diff) < 1e-9) {
+      $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} muss gerundet werden (nicht unverändert).</div>`;
+      return;
+    }
+    const rDown = roundDown(f, step); const rUp = roundUp(f, step);
+    const standard = cleanDec(Math.round(f / step) * step);
+    if (singleRoundable) {
+      if (Math.abs(r - standard) > 1e-9) {
+        $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} bitte nach kaufmännischer Regel runden (${fmt(standard)}).</div>`;
+        return;
+      }
+      dirs.push(diff > 0 ? 1 : -1);
     } else {
       const isValidPlace = (Math.abs(r - rDown) < 1e-9 || Math.abs(r - rUp) < 1e-9);
       if (!isValidPlace) {
@@ -748,8 +806,7 @@ function validateManualRoundings() {
     }
   }
 
-  const activeDirs = dirs.filter((d) => d !== 0);
-  if (activeDirs.length >= 2 && (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0))) {
+  if (roundableIdx.length >= 2 && (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0))) {
     $('manualRoundHints').innerHTML = `<div class="hint is-warn">Bitte gegensinnig runden: mindestens einen Faktor auf- und einen abrunden.</div>`;
     return;
   }
@@ -871,100 +928,99 @@ function finishTask(ok, summary) {
       }
 
       function renderSecondRoundingStep(ok, summary) {
-  const t = state.task;
-  const area = $('secondRoundingArea');
+        const t = state.task;
+        const area = $('secondRoundingArea');
 
-  // Nur echte gegensinnige Alternative anbieten:
-  // Es müssen mindestens 2 Faktoren tatsächlich gerundet worden sein
-  // (1-stellige Faktoren, 10^k-Ausnahmen und 5·10^k zählen nicht mit).
-  const activeRounded = t.rounded.filter((r, i) => Math.abs(r - t.factors[i]) > 1e-9).length;
-  if (activeRounded < 2) {
-    area.hidden = true;
-    area.innerHTML = '';
-    state.secondRoundResolved = true;
-    state.secondRoundBonus = 0;
-    revealResultAndNext(ok, summary);
-    return;
-  }
-
-  const altRounded = buildAlternateOpposingRounding(t.factors, t.rounded);
-  area.hidden = false;
-
-  if (!altRounded) {
-    area.hidden = true;
-    area.innerHTML = '';
-    state.secondRoundResolved = true;
-    state.secondRoundBonus = 0;
-    revealResultAndNext(ok, summary);
-    return;
-  }
-
-  const altLabel = altRounded.map(fmt).join(' · ');
-  const altProd = altRounded.reduce((a, b) => a * b, 1);
-
-  const sameUp = t.factors.map((f) => fmt(roundUp(f, stepForFactor(f)))).join(' · ');
-  const sameDown = t.factors.map((f) => fmt(roundDown(f, stepForFactor(f)))).join(' · ');
-  const shifted = t.rounded.map((v, i) => fmt(i === 0 ? v * 10 : v)).join(' · ');
-  const doubleLast = t.rounded.map((v, i) => fmt(i === t.factors.length - 1 ? v * 2 : v)).join(' · ');
-
-  const seen = new Set([altLabel]);
-  const options = [{ label: altLabel, ok: true }];
-  for (const lbl of [sameUp, sameDown, shifted, doubleLast]) {
-    if (!seen.has(lbl)) { seen.add(lbl); options.push({ label: lbl, ok: false }); }
-  }
-  let guard = 1;
-  while (options.length < 4) {
-    const extra = t.rounded.map((v, i) => fmt(i === 0 ? v + stepForFactor(t.factors[0]) * guard : v)).join(' · ');
-    if (!seen.has(extra)) { seen.add(extra); options.push({ label: extra, ok: false }); }
-    guard++;
-  }
-
-  const shuffled = shuffle(options);
-  area.innerHTML = `
-    <div class="step-label">Schritt 4 · Zweite Rundungsmöglichkeit</div>
-    <div class="small lbl">Welche <strong>andere</strong> gegensinnige Rundung von ${t.factors.map(fmt).join(' · ')} wäre ebenfalls gültig?</div>
-    <div class="options" id="secondRoundingOptions"></div>
-    <div id="secondRoundingResult" class="xs mute"></div>
-  `;
-
-  const box = $('secondRoundingOptions');
-  shuffled.forEach((opt, i) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'option';
-    btn.innerHTML = `<span class="k">${i + 1}</span>${opt.label}`;
-    btn.addEventListener('click', () => {
-      if (state.secondRoundResolved) return;
-      state.secondRoundResolved = true;
-      box.querySelectorAll('button').forEach((b) => (b.disabled = true));
-      btn.classList.add(opt.ok ? 'is-ok' : 'is-bad');
-      const okIdx = shuffled.findIndex((o) => o.ok);
-      if (!opt.ok && okIdx >= 0) box.querySelectorAll('button')[okIdx].classList.add('is-ok');
-
-      const pts = opt.ok ? 5 : 0;
-      state.secondRoundBonus = pts;
-      if (pts > 0) {
-        state.points += pts;
-        if (state.scoreSnapshot) {
-          state.scoreSnapshot.secondRound = pts;
-          state.scoreSnapshot.total += pts;
+        // Schritt 4 nur, wenn mindestens 2 Faktoren aktiv gerundet wurden
+        // (1-stellige Faktoren, Ausnahmen 10^k / 5·10^k zählen nicht mit).
+        const activeRounded = t.rounded.filter((r, i) => Math.abs(r - t.factors[i]) > 1e-9).length;
+        if (activeRounded < 2) {
+          area.hidden = true;
+          area.innerHTML = '';
+          state.secondRoundResolved = true;
+          state.secondRoundBonus = 0;
+          revealResultAndNext(ok, summary);
+          return;
         }
-        updateStats();
-      }
-      const resEl = $('secondRoundingResult');
-      if (opt.ok) {
-        resEl.textContent = `+5 Pluspunkte! Die andere gültige Rundung ist ${altLabel} ≈ ${fmt(altProd)}.`;
-      } else {
-        resEl.textContent = `Kein Bonus. Die andere gültige Rundung wäre ${altLabel} ≈ ${fmt(altProd)}.`;
-      }
 
-      revealResultAndNext(ok, summary);
-    });
-    box.appendChild(btn);
-  });
+        const altRounded = buildAlternateOpposingRounding(t.factors, t.rounded);
+        area.hidden = false;
 
-  try { area.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
-}
+        if (!altRounded) {
+          area.hidden = true;
+          area.innerHTML = '';
+          state.secondRoundResolved = true;
+          state.secondRoundBonus = 0;
+          revealResultAndNext(ok, summary);
+          return;
+        }
+
+        const altLabel = altRounded.map(fmt).join(' · ');
+        const altProd = altRounded.reduce((a, b) => a * b, 1);
+
+        const sameUp = t.factors.map((f) => fmt(roundUp(f, stepForFactor(f)))).join(' · ');
+        const sameDown = t.factors.map((f) => fmt(roundDown(f, stepForFactor(f)))).join(' · ');
+        const shifted = t.rounded.map((v, i) => fmt(i === 0 ? v * 10 : v)).join(' · ');
+        const doubleLast = t.rounded.map((v, i) => fmt(i === t.factors.length - 1 ? v * 2 : v)).join(' · ');
+
+        const seen = new Set([altLabel]);
+        const options = [{ label: altLabel, ok: true }];
+        for (const lbl of [sameUp, sameDown, shifted, doubleLast]) {
+          if (!seen.has(lbl)) { seen.add(lbl); options.push({ label: lbl, ok: false }); }
+        }
+        let guard = 1;
+        while (options.length < 4) {
+          const extra = t.rounded.map((v, i) => fmt(i === 0 ? v + stepForFactor(t.factors[0]) * guard : v)).join(' · ');
+          if (!seen.has(extra)) { seen.add(extra); options.push({ label: extra, ok: false }); }
+          guard++;
+        }
+
+        const shuffled = shuffle(options);
+        area.innerHTML = `
+          <div class="step-label">Schritt 4 · Zweite Rundungsmöglichkeit</div>
+          <div class="small lbl">Welche <strong>andere</strong> gegensinnige Rundung von ${t.factors.map(fmt).join(' · ')} wäre ebenfalls gültig?</div>
+          <div class="options" id="secondRoundingOptions"></div>
+          <div id="secondRoundingResult" class="xs mute"></div>
+        `;
+
+        const box = $('secondRoundingOptions');
+        shuffled.forEach((opt, i) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'option';
+          btn.innerHTML = `<span class="k">${i + 1}</span>${opt.label}`;
+          btn.addEventListener('click', () => {
+            if (state.secondRoundResolved) return;
+            state.secondRoundResolved = true;
+            box.querySelectorAll('button').forEach((b) => (b.disabled = true));
+            btn.classList.add(opt.ok ? 'is-ok' : 'is-bad');
+            const okIdx = shuffled.findIndex((o) => o.ok);
+            if (!opt.ok && okIdx >= 0) box.querySelectorAll('button')[okIdx].classList.add('is-ok');
+
+            const pts = opt.ok ? 5 : 0;
+            state.secondRoundBonus = pts;
+            if (pts > 0) {
+              state.points += pts;
+              if (state.scoreSnapshot) {
+                state.scoreSnapshot.secondRound = pts;
+                state.scoreSnapshot.total += pts;
+              }
+              updateStats();
+            }
+            const resEl = $('secondRoundingResult');
+            if (opt.ok) {
+              resEl.textContent = `+5 Pluspunkte! Die andere gültige Rundung ist ${altLabel} ≈ ${fmt(altProd)}.`;
+            } else {
+              resEl.textContent = `Kein Bonus. Die andere gültige Rundung wäre ${altLabel} ≈ ${fmt(altProd)}.`;
+            }
+
+            revealResultAndNext(ok, summary);
+          });
+          box.appendChild(btn);
+        });
+
+        try { area.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+      }
 
       function revealResultAndNext(ok, summary) {
         const t = state.task;
