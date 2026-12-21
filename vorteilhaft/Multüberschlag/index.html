@@ -940,20 +940,106 @@ function finishTask(ok, summary) {
       }
 
       function renderSecondRoundingStep(ok, summary) {
-        const t = state.task;
-        const area = $('secondRoundingArea');
+  const t = state.task;
+  const area = $('secondRoundingArea');
 
-        // Schritt 4 nur, wenn mindestens 2 Faktoren aktiv gerundet wurden
-        // (1-stellige Faktoren, Ausnahmen 10^k / 5·10^k zählen nicht mit).
-        const activeRounded = t.rounded.filter((r, i) => Math.abs(r - t.factors[i]) > 1e-9).length;
-        if (activeRounded < 2) {
-          area.hidden = true;
-          area.innerHTML = '';
-          state.secondRoundResolved = true;
-          state.secondRoundBonus = 0;
-          revealResultAndNext(ok, summary);
-          return;
+  // Basis ist die vom Nutzer gewählte Rundung (Quiz: opt.rounded, Manuell: values),
+  // nicht die primäre Generator-Rundung.
+  const chosen = (state.chosenRounded && state.chosenRounded.length === t.factors.length)
+    ? state.chosenRounded
+    : t.rounded;
+
+  const activeRounded = chosen.filter((r, i) => Math.abs(r - t.factors[i]) > 1e-9).length;
+  if (activeRounded < 2) {
+    area.hidden = true;
+    area.innerHTML = '';
+    state.secondRoundResolved = true;
+    state.secondRoundBonus = 0;
+    revealResultAndNext(ok, summary);
+    return;
+  }
+
+  const altRounded = buildAlternateOpposingRounding(t.factors, chosen);
+  area.hidden = false;
+
+  // Sicherstellen, dass die „andere" Rundung sich wirklich von der gewählten unterscheidet.
+  const sameAsChosen = altRounded
+    && altRounded.every((v, i) => Math.abs(v - chosen[i]) < 1e-9);
+  if (!altRounded || sameAsChosen) {
+    area.hidden = true;
+    area.innerHTML = '';
+    state.secondRoundResolved = true;
+    state.secondRoundBonus = 0;
+    revealResultAndNext(ok, summary);
+    return;
+  }
+
+  const altLabel = altRounded.map(fmt).join(' · ');
+  const altProd = altRounded.reduce((a, b) => a * b, 1);
+
+  const sameUp = t.factors.map((f) => fmt(roundUp(f, stepForFactor(f)))).join(' · ');
+  const sameDown = t.factors.map((f) => fmt(roundDown(f, stepForFactor(f)))).join(' · ');
+  const shifted = chosen.map((v, i) => fmt(i === 0 ? v * 10 : v)).join(' · ');
+  const doubleLast = chosen.map((v, i) => fmt(i === t.factors.length - 1 ? v * 2 : v)).join(' · ');
+
+  const seen = new Set([altLabel, chosen.map(fmt).join(' · ')]);
+  const options = [{ label: altLabel, ok: true }];
+  for (const lbl of [sameUp, sameDown, shifted, doubleLast]) {
+    if (!seen.has(lbl)) { seen.add(lbl); options.push({ label: lbl, ok: false }); }
+  }
+  let guard = 1;
+  while (options.length < 4) {
+    const extra = chosen.map((v, i) => fmt(i === 0 ? v + stepForFactor(t.factors[0]) * guard : v)).join(' · ');
+    if (!seen.has(extra)) { seen.add(extra); options.push({ label: extra, ok: false }); }
+    guard++;
+  }
+
+  const shuffled = shuffle(options);
+  area.innerHTML = `
+    <div class="step-label">Schritt 4 · Zweite Rundungsmöglichkeit</div>
+    <div class="small lbl">Welche <strong>andere</strong> gegensinnige Rundung von ${t.factors.map(fmt).join(' · ')} wäre ebenfalls gültig?</div>
+    <div class="options" id="secondRoundingOptions"></div>
+    <div id="secondRoundingResult" class="xs mute"></div>
+  `;
+
+  const box = $('secondRoundingOptions');
+  shuffled.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'option';
+    btn.innerHTML = `<span class="k">${i + 1}</span>${opt.label}`;
+    btn.addEventListener('click', () => {
+      if (state.secondRoundResolved) return;
+      state.secondRoundResolved = true;
+      box.querySelectorAll('button').forEach((b) => (b.disabled = true));
+      btn.classList.add(opt.ok ? 'is-ok' : 'is-bad');
+      const okIdx = shuffled.findIndex((o) => o.ok);
+      if (!opt.ok && okIdx >= 0) box.querySelectorAll('button')[okIdx].classList.add('is-ok');
+
+      const pts = opt.ok ? 5 : 0;
+      state.secondRoundBonus = pts;
+      if (pts > 0) {
+        state.points += pts;
+        if (state.scoreSnapshot) {
+          state.scoreSnapshot.secondRound = pts;
+          state.scoreSnapshot.total += pts;
         }
+        updateStats();
+      }
+      const resEl = $('secondRoundingResult');
+      if (opt.ok) {
+        resEl.textContent = `+5 Pluspunkte! Die andere gültige Rundung ist ${altLabel} ≈ ${fmt(altProd)}.`;
+      } else {
+        resEl.textContent = `Kein Bonus. Die andere gültige Rundung wäre ${altLabel} ≈ ${fmt(altProd)}.`;
+      }
+
+      revealResultAndNext(ok, summary);
+    });
+    box.appendChild(btn);
+  });
+
+  try { area.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+}
 
         const altRounded = buildAlternateOpposingRounding(t.factors, t.rounded);
         area.hidden = false;
