@@ -432,9 +432,10 @@ function generateTask() {
   const recentRounded = new Set(state.recentRoundedSignatures || []);
   let fallbackCandidate = null;
 
-  for (let attempt = 0; attempt < 400; attempt++) {
+  for (let attempt = 0; attempt < 800; attempt++) {
     const factors = Array.from({ length: state.factorCount }, () => makeFactor(cfg));
-    if (cfg.mixed && !state.decimalGt1 && !state.decimalLt1 && state.factorCount >= 2) {
+    // mixed nur prüfen, wenn mehrere Stellenprofile verfügbar sind
+    if (cfg.mixed && cfg.digits && cfg.digits.length > 1 && !state.decimalGt1 && !state.decimalLt1 && state.factorCount >= 2) {
       const digitCounts = new Set(factors.map((f) => String(Math.floor(f)).length));
       if (digitCounts.size < 2) continue;
     }
@@ -461,15 +462,24 @@ function generateTask() {
 
   if (fallbackCandidate) return fallbackCandidate;
 
-  const factors = [48, 21]; const rounded = [50, 20];
+  // Stufenabhängiger Fallback (statt hart codiertem 48 · 21)
+  const d = (cfg.digits && cfg.digits[0]) || 2;
+  const baseA = Math.pow(10, d - 1) + 3;
+  const baseB = Math.pow(10, d) - 7;
+  const factors = [baseA, baseB];
+  const rounded = factors.map((f) => {
+    const step = stepForFactor(f);
+    return Math.round(f / step) * step;
+  });
+  const exactProduct = factors.reduce((a, b) => a * b, 1);
+  const roundedProduct = rounded.reduce((a, b) => a * b, 1);
   return {
     signature: taskSignature(factors, rounded), factors, rounded, notes: [],
-    exactProduct: 1008, roundedProduct: 1000,
-    step1Options: buildStep1Options(factors, rounded, LEVELS[1]),
-    step2Options: buildStep2Options(rounded, 1008)
+    exactProduct, roundedProduct,
+    step1Options: buildStep1Options(factors, rounded, cfg),
+    step2Options: buildStep2Options(rounded, exactProduct)
   };
 }
-
 function startNewTask() {
   state.taskId += 1;
   state.task = generateTask();
