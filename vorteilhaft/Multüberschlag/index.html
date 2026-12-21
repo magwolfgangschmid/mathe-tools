@@ -162,18 +162,18 @@
       };
 
       const LEVELS = [
-        { digits: [1],         mixed: true, sub: 0, label: '1×2-stellig (Basis)' },
-        { digits: [1],         mixed: true, sub: 1, label: '1×2-stellig (Zwischenstufe)' },
-        { digits: [2],         mixed: true, sub: 0, label: '2×2-stellig (Basis)' },
-        { digits: [2],         mixed: true, sub: 1, label: '2×2-stellig (Zwischenstufe)' },
-        { digits: [2, 3],      mixed: true, sub: 0, label: '2×3-stellig (Basis)' },
-        { digits: [2, 3],      mixed: true, sub: 1, label: '2×3-stellig (Zwischenstufe)' },
-        { digits: [3],         mixed: true, sub: 0, label: '3×3-stellig (Basis)' },
-        { digits: [3],         mixed: true, sub: 1, label: '3×3-stellig (Zwischenstufe)' },
-        { digits: [3, 4],      mixed: true, sub: 0, label: '3×4-stellig (Basis)' },
-        { digits: [3, 4],      mixed: true, sub: 1, label: '3×4-stellig (Zwischenstufe)' },
-        { digits: [4],         mixed: true, sub: 0, label: '4×4-stellig (Basis)' },
-        { digits: [4],         mixed: true, sub: 1, label: '4×4-stellig (Zwischenstufe)' }
+        { digits: [1, 2],      mixed: false, sub: 0, profile: '1×2', label: '1×2-stellig (Basis)' },
+        { digits: [1, 2],      mixed: false, sub: 1, profile: '1×2', label: '1×2-stellig (Zwischenstufe)' },
+        { digits: [2],         mixed: true,  sub: 0, label: '2×2-stellig (Basis)' },
+        { digits: [2],         mixed: true,  sub: 1, label: '2×2-stellig (Zwischenstufe)' },
+        { digits: [2, 3],      mixed: true,  sub: 0, label: '2×3-stellig (Basis)' },
+        { digits: [2, 3],      mixed: true,  sub: 1, label: '2×3-stellig (Zwischenstufe)' },
+        { digits: [3],         mixed: true,  sub: 0, label: '3×3-stellig (Basis)' },
+        { digits: [3],         mixed: true,  sub: 1, label: '3×3-stellig (Zwischenstufe)' },
+        { digits: [3, 4],      mixed: true,  sub: 0, label: '3×4-stellig (Basis)' },
+        { digits: [3, 4],      mixed: true,  sub: 1, label: '3×4-stellig (Zwischenstufe)' },
+        { digits: [4],         mixed: true,  sub: 0, label: '4×4-stellig (Basis)' },
+        { digits: [4],         mixed: true,  sub: 1, label: '4×4-stellig (Zwischenstufe)' }
       ];
 
       const state = {
@@ -283,13 +283,21 @@
         return randInt(12, 96) / 100;
       }
       function randByDigits(d) { return randInt(Math.pow(10, d - 1), Math.pow(10, d) - 1); }
+
       function makeFactor(cfg) {
         if (state.decimalGt1 && state.decimalLt1) return Math.random() < 0.5 ? makeDecimalGt1(cfg) : makeDecimalLt1();
         if (state.decimalGt1) return makeDecimalGt1(cfg);
         if (state.decimalLt1) return makeDecimalLt1();
+
+        if (cfg.profile === '1×2') {
+          if (Math.random() < 0.5) return randInt(2, 9);
+          let n;
+          do { n = randInt(12, 98); } while (n % 10 === 0);
+          return n;
+        }
+
         if (cfg.digits && cfg.digits.length) {
           const d = pick(cfg.digits);
-          // Zwischenstufe: Faktor näher an der Mitte des Stellenbereichs (schwerer zu runden)
           if (cfg.sub === 1 && d >= 2) {
             const min = Math.pow(10, d - 1);
             const max = Math.pow(10, d) - 1;
@@ -302,14 +310,15 @@
         const lo = cfg.minInt != null ? cfg.minInt : Math.max(4, Math.floor((cfg.maxInt || 120) * 0.25));
         return randInt(lo, cfg.maxInt || 120);
       }
-
-function buildOpposingRounding(factors, cfg) {
+      function buildOpposingRounding(factors, cfg) {
   const n = factors.length;
   const rounded = factors.slice(); const notes = []; const dirs = new Array(n).fill(0);
   const idxOrder = shuffle(Array.from({ length: n }, (_, i) => i));
   let upIdx = -1, downIdx = -1;
   for (const i of idxOrder) {
     const step = stepForFactor(factors[i]);
+    // 1-stellige Faktoren (step === 1) werden nicht gerundet – neutral
+    if (step <= 1) continue;
     const up = roundUp(factors[i], step); const down = roundDown(factors[i], step);
     if (upIdx === -1 && up > factors[i] + 1e-9) upIdx = i;
     else if (downIdx === -1 && down < factors[i] - 1e-9) downIdx = i;
@@ -325,12 +334,17 @@ function buildOpposingRounding(factors, cfg) {
   for (let i = 0; i < n; i++) {
     if (dirs[i] !== 0 || rounded[i] !== factors[i]) continue;
     const step = stepForFactor(factors[i]);
+    // 1-stellige Faktoren bleiben unverändert (dirs[i] = 0)
+    if (step <= 1) { rounded[i] = factors[i]; dirs[i] = 0; continue; }
     const cand = Math.round(factors[i] / step) * step;
     if (cand > 0 && Math.abs(cand - factors[i]) > 1e-9) { rounded[i] = cand; dirs[i] = cand > factors[i] ? 1 : -1; }
     else if (isAllowedException(factors[i])) { notes.push(`Hinweis: Faktor ${fmt(factors[i])} blieb unverändert (dekadische Einheit / 5er-Faktor) – kein Ausgleichsrunden, Abweichungsrichtung besonders prüfen.`); }
     else { rounded[i] = roundUp(factors[i], step); dirs[i] = 1; }
   }
-  if (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0)) return null;
+  const activeDirs = dirs.filter((d) => d !== 0);
+  if (activeDirs.length === 0) return null;
+  // Gegensinnigkeit nur verlangen, wenn ≥ 2 Faktoren gerundet werden
+  if (activeDirs.length >= 2 && (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0))) return null;
   return { rounded, notes };
 }
 
@@ -433,12 +447,24 @@ function generateTask() {
   let fallbackCandidate = null;
 
   for (let attempt = 0; attempt < 800; attempt++) {
-    const factors = Array.from({ length: state.factorCount }, () => makeFactor(cfg));
-    // mixed nur prüfen, wenn mehrere Stellenprofile verfügbar sind
+    let factors;
+    if (cfg.profile === '1×2') {
+      // Position 0: 1-stellig (2–9), wird nicht gerundet
+      // Position 1..n: 2-stellig (12–98, nicht auf 10er-Grenze), wird gerundet
+      factors = Array.from({ length: state.factorCount }, (_, idx) => {
+        if (idx === 0) return randInt(2, 9);
+        let n; do { n = randInt(12, 98); } while (n % 10 === 0);
+        return n;
+      });
+    } else {
+      factors = Array.from({ length: state.factorCount }, () => makeFactor(cfg));
+    }
+
     if (cfg.mixed && cfg.digits && cfg.digits.length > 1 && !state.decimalGt1 && !state.decimalLt1 && state.factorCount >= 2) {
       const digitCounts = new Set(factors.map((f) => String(Math.floor(f)).length));
       if (digitCounts.size < 2) continue;
     }
+
     const res = buildOpposingRounding(factors, cfg);
     if (!res) continue;
 
@@ -463,12 +489,16 @@ function generateTask() {
   if (fallbackCandidate) return fallbackCandidate;
 
   // Stufenabhängiger Fallback (statt hart codiertem 48 · 21)
-  const d = (cfg.digits && cfg.digits[0]) || 2;
-  const baseA = Math.pow(10, d - 1) + 3;
-  const baseB = Math.pow(10, d) - 7;
-  const factors = [baseA, baseB];
+  let factors;
+  if (cfg.profile === '1×2') {
+    factors = [7, 43];
+  } else {
+    const d = (cfg.digits && cfg.digits[0]) || 2;
+    factors = [Math.pow(10, d - 1) + 3, Math.pow(10, d) - 7];
+  }
   const rounded = factors.map((f) => {
     const step = stepForFactor(f);
+    if (step <= 1) return f;
     return Math.round(f / step) * step;
   });
   const exactProduct = factors.reduce((a, b) => a * b, 1);
@@ -480,6 +510,7 @@ function generateTask() {
     step2Options: buildStep2Options(rounded, exactProduct)
   };
 }
+
 function startNewTask() {
   state.taskId += 1;
   state.task = generateTask();
@@ -690,6 +721,15 @@ function validateManualRoundings() {
   for (let i = 0; i < factors.length; i++) {
     const f = factors[i]; const r = values[i]; const diff = r - f;
     const step = stepForFactor(f);
+    if (step <= 1) {
+      // 1-stellige Faktoren bleiben unverändert (kein Runden möglich)
+      if (Math.abs(diff) > 1e-9) {
+        $('manualRoundHints').innerHTML = `<div class="hint is-bad">Faktor ${fmt(f)} ist 1-stellig und bleibt unverändert.</div>`;
+        return;
+      }
+      dirs.push(0);
+      continue;
+    }
     const rDown = roundDown(f, step); const rUp = roundUp(f, step);
     if (Math.abs(diff) < 1e-9) {
       if (!isAllowedException(f)) {
@@ -708,7 +748,8 @@ function validateManualRoundings() {
     }
   }
 
-  if (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0)) {
+  const activeDirs = dirs.filter((d) => d !== 0);
+  if (activeDirs.length >= 2 && (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0))) {
     $('manualRoundHints').innerHTML = `<div class="hint is-warn">Bitte gegensinnig runden: mindestens einen Faktor auf- und einen abrunden.</div>`;
     return;
   }
@@ -751,7 +792,7 @@ function finishTask(ok, summary) {
   }
   renderEstimateStep(ok, summary);
 }
-          function bonusPointsForRel(r) {
+      function bonusPointsForRel(r) {
         if (r < 0.05) return 5;
         if (r < 0.10) return 3;
         if (r < 0.15) return 2;
