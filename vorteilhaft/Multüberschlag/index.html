@@ -60,6 +60,9 @@
         <button class="chip chip--sm" type="button" data-level="7">7</button>
         <button class="chip chip--sm" type="button" data-level="8">8</button>
         <button class="chip chip--sm" type="button" data-level="9">9</button>
+        <button class="chip chip--sm" type="button" data-level="10">10</button>
+        <button class="chip chip--sm" type="button" data-level="11">11</button>
+        <button class="chip chip--sm" type="button" data-level="12">12</button>
       </div>
 
       <div class="stats stats--4">
@@ -159,15 +162,18 @@
       };
 
       const LEVELS = [
-        { maxInt: 12,    intStep: 5 },
-        { maxInt: 25,    intStep: 5 },
-        { maxInt: 60,    intStep: 10 },
-        { maxInt: 120,   intStep: 10 },
-        { maxInt: 300,   intStep: 50 },
-        { maxInt: 600,   intStep: 50 },
-        { minInt: 1000,  maxInt: 9999,  digits: [4],         label: 'vierstellig' },
-        { digits: [2, 3, 4],            mixed: true,         label: 'gemischt (2–4 Stellen)' },
-        { digits: [2, 3, 4, 5],         mixed: true,         label: 'gemischt (2–5 Stellen)' }
+        { digits: [1],         mixed: true, sub: 0, label: '1×2-stellig (Basis)' },
+        { digits: [1],         mixed: true, sub: 1, label: '1×2-stellig (Zwischenstufe)' },
+        { digits: [2],         mixed: true, sub: 0, label: '2×2-stellig (Basis)' },
+        { digits: [2],         mixed: true, sub: 1, label: '2×2-stellig (Zwischenstufe)' },
+        { digits: [2, 3],      mixed: true, sub: 0, label: '2×3-stellig (Basis)' },
+        { digits: [2, 3],      mixed: true, sub: 1, label: '2×3-stellig (Zwischenstufe)' },
+        { digits: [3],         mixed: true, sub: 0, label: '3×3-stellig (Basis)' },
+        { digits: [3],         mixed: true, sub: 1, label: '3×3-stellig (Zwischenstufe)' },
+        { digits: [3, 4],      mixed: true, sub: 0, label: '3×4-stellig (Basis)' },
+        { digits: [3, 4],      mixed: true, sub: 1, label: '3×4-stellig (Zwischenstufe)' },
+        { digits: [4],         mixed: true, sub: 0, label: '4×4-stellig (Basis)' },
+        { digits: [4],         mixed: true, sub: 1, label: '4×4-stellig (Zwischenstufe)' }
       ];
 
       const state = {
@@ -242,7 +248,7 @@
           state.total += 1; state.countedThisTask = true;
           if (ok) {
             state.correct += 1; state.streak += 1;
-            if (state.streak % 3 === 0 && state.level < 9) state.level += 1;
+            if (state.streak % 3 === 0 && state.level < 12) state.level += 1;
           } else {
             state.streak = 0;
             if (state.level > 1 && state.total % 4 === 0) state.level -= 1;
@@ -268,8 +274,8 @@
       }
 
       function makeDecimalGt1(cfg) {
-        if (Math.random() < 0.35) return randInt(6, Math.max(18, Math.floor(cfg.maxInt * 0.5)));
-        const whole = randInt(1, Math.min(25, Math.max(6, Math.floor(cfg.maxInt * 0.2))));
+        if (Math.random() < 0.35) return randInt(6, Math.max(18, Math.floor((cfg.maxInt || 120) * 0.5)));
+        const whole = randInt(1, Math.min(25, Math.max(6, Math.floor((cfg.maxInt || 120) * 0.2))));
         return Math.round((whole + randInt(1, 9) / 10) * 10) / 10;
       }
       function makeDecimalLt1() {
@@ -281,178 +287,190 @@
         if (state.decimalGt1 && state.decimalLt1) return Math.random() < 0.5 ? makeDecimalGt1(cfg) : makeDecimalLt1();
         if (state.decimalGt1) return makeDecimalGt1(cfg);
         if (state.decimalLt1) return makeDecimalLt1();
-        if (cfg.digits && cfg.digits.length) return randByDigits(pick(cfg.digits));
-        const lo = cfg.minInt != null ? cfg.minInt : Math.max(4, Math.floor(cfg.maxInt * 0.25));
-        return randInt(lo, cfg.maxInt);
-      }
-
-      function buildOpposingRounding(factors, cfg) {
-        const n = factors.length;
-        const rounded = factors.slice(); const notes = []; const dirs = new Array(n).fill(0);
-        const idxOrder = shuffle(Array.from({ length: n }, (_, i) => i));
-        let upIdx = -1, downIdx = -1;
-        for (const i of idxOrder) {
-          const step = stepForFactor(factors[i]);
-          const up = roundUp(factors[i], step); const down = roundDown(factors[i], step);
-          if (upIdx === -1 && up > factors[i] + 1e-9) upIdx = i;
-          else if (downIdx === -1 && down < factors[i] - 1e-9) downIdx = i;
-        }
-        for (let i = 0; i < n; i++) {
-          if (i !== upIdx && i !== downIdx && isAllowedException(factors[i])) {
-            rounded[i] = factors[i]; dirs[i] = 0;
-            notes.push(`Hinweis: Faktor ${fmt(factors[i])} blieb unverändert (dekadische Einheit / 5er-Faktor) – kein Ausgleichsrunden, Abweichungsrichtung besonders prüfen.`);
+        if (cfg.digits && cfg.digits.length) {
+          const d = pick(cfg.digits);
+          // Zwischenstufe: Faktor näher an der Mitte des Stellenbereichs (schwerer zu runden)
+          if (cfg.sub === 1 && d >= 2) {
+            const min = Math.pow(10, d - 1);
+            const max = Math.pow(10, d) - 1;
+            const mid = Math.floor((min + max) / 2);
+            const spread = Math.max(9, Math.floor((max - min) * 0.15));
+            return randInt(Math.max(min, mid - spread), Math.min(max, mid + spread));
           }
+          return randByDigits(d);
         }
-        if (upIdx !== -1) { const step = stepForFactor(factors[upIdx]); rounded[upIdx] = roundUp(factors[upIdx], step); dirs[upIdx] = 1; }
-        if (downIdx !== -1) { const step = stepForFactor(factors[downIdx]); rounded[downIdx] = roundDown(factors[downIdx], step); dirs[downIdx] = -1; }
-        for (let i = 0; i < n; i++) {
-          if (dirs[i] !== 0 || rounded[i] !== factors[i]) continue;
-          const step = stepForFactor(factors[i]);
-          const cand = Math.round(factors[i] / step) * step;
-          if (cand > 0 && Math.abs(cand - factors[i]) > 1e-9) { rounded[i] = cand; dirs[i] = cand > factors[i] ? 1 : -1; }
-          else if (isAllowedException(factors[i])) { notes.push(`Hinweis: Faktor ${fmt(factors[i])} blieb unverändert (dekadische Einheit / 5er-Faktor) – kein Ausgleichsrunden, Abweichungsrichtung besonders prüfen.`); }
-          else { rounded[i] = roundUp(factors[i], step); dirs[i] = 1; }
-        }
-        if (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0)) return null;
-        return { rounded, notes };
+        const lo = cfg.minInt != null ? cfg.minInt : Math.max(4, Math.floor((cfg.maxInt || 120) * 0.25));
+        return randInt(lo, cfg.maxInt || 120);
       }
 
-      function buildAlternateOpposingRounding(factors, primaryRounded) {
-        const n = factors.length;
-        const alt = factors.map((f) => { const step = stepForFactor(f); return { f, step, up: roundUp(f, step), down: roundDown(f, step) }; });
-        const dirs = factors.map((f, i) => { const r = primaryRounded[i]; if (Math.abs(r - f) < 1e-9) return 0; return r > f ? 1 : -1; });
-        const candidate = factors.map((f, i) => {
-          const { up, down } = alt[i];
-          if (dirs[i] === 1 && down < f - 1e-9) return down;
-          if (dirs[i] === -1 && up > f + 1e-9) return up;
-          if (isAllowedException(f)) return f;
-          return dirs[i] === 1 ? up : down;
-        });
-        const diffDirs = candidate.map((r, i) => { if (Math.abs(r - factors[i]) < 1e-9) return 0; return r > factors[i] ? 1 : -1; });
-        const sameAsPrimary = candidate.every((v, i) => Math.abs(v - primaryRounded[i]) < 1e-9);
-        if (!sameAsPrimary && diffDirs.some((d) => d > 0) && diffDirs.some((d) => d < 0)) return candidate;
-        if (n === 2) {
-          const vA = [alt[0].down, alt[1].up]; const vB = [alt[0].up, alt[1].down];
-          const pickAlt = vA.every((v, i) => Math.abs(v - primaryRounded[i]) < 1e-9) ? vB : vA;
-          if (!pickAlt.every((v, i) => Math.abs(v - primaryRounded[i]) < 1e-9)) return pickAlt;
-        }
-        return null;
-      }
+function buildOpposingRounding(factors, cfg) {
+  const n = factors.length;
+  const rounded = factors.slice(); const notes = []; const dirs = new Array(n).fill(0);
+  const idxOrder = shuffle(Array.from({ length: n }, (_, i) => i));
+  let upIdx = -1, downIdx = -1;
+  for (const i of idxOrder) {
+    const step = stepForFactor(factors[i]);
+    const up = roundUp(factors[i], step); const down = roundDown(factors[i], step);
+    if (upIdx === -1 && up > factors[i] + 1e-9) upIdx = i;
+    else if (downIdx === -1 && down < factors[i] - 1e-9) downIdx = i;
+  }
+  for (let i = 0; i < n; i++) {
+    if (i !== upIdx && i !== downIdx && isAllowedException(factors[i])) {
+      rounded[i] = factors[i]; dirs[i] = 0;
+      notes.push(`Hinweis: Faktor ${fmt(factors[i])} blieb unverändert (dekadische Einheit / 5er-Faktor) – kein Ausgleichsrunden, Abweichungsrichtung besonders prüfen.`);
+    }
+  }
+  if (upIdx !== -1) { const step = stepForFactor(factors[upIdx]); rounded[upIdx] = roundUp(factors[upIdx], step); dirs[upIdx] = 1; }
+  if (downIdx !== -1) { const step = stepForFactor(factors[downIdx]); rounded[downIdx] = roundDown(factors[downIdx], step); dirs[downIdx] = -1; }
+  for (let i = 0; i < n; i++) {
+    if (dirs[i] !== 0 || rounded[i] !== factors[i]) continue;
+    const step = stepForFactor(factors[i]);
+    const cand = Math.round(factors[i] / step) * step;
+    if (cand > 0 && Math.abs(cand - factors[i]) > 1e-9) { rounded[i] = cand; dirs[i] = cand > factors[i] ? 1 : -1; }
+    else if (isAllowedException(factors[i])) { notes.push(`Hinweis: Faktor ${fmt(factors[i])} blieb unverändert (dekadische Einheit / 5er-Faktor) – kein Ausgleichsrunden, Abweichungsrichtung besonders prüfen.`); }
+    else { rounded[i] = roundUp(factors[i], step); dirs[i] = 1; }
+  }
+  if (!dirs.some((d) => d > 0) || !dirs.some((d) => d < 0)) return null;
+  return { rounded, notes };
+}
 
-      function buildStep1Options(factors, correctRounded, cfg) {
-        const altRounded = buildAlternateOpposingRounding(factors, correctRounded);
-        const primaryLabel = correctRounded.map(fmt).join(' · ');
-        const altLabel = altRounded ? altRounded.map(fmt).join(' · ') : null;
-        const sameUp = factors.map((f) => fmt(roundUp(f, stepForFactor(f)))).join(' · ');
-        const sameDown = factors.map((f) => fmt(roundDown(f, stepForFactor(f)))).join(' · ');
-        const shifted = factors.map((_, i) => fmt(i === 0 ? correctRounded[i] * 10 : correctRounded[i])).join(' · ');
-        const doubleFactor = correctRounded.map((v, i) => fmt(i === factors.length - 1 ? v * 2 : v)).join(' · ');
+function buildAlternateOpposingRounding(factors, primaryRounded) {
+  const n = factors.length;
+  const alt = factors.map((f) => { const step = stepForFactor(f); return { f, step, up: roundUp(f, step), down: roundDown(f, step) }; });
+  const dirs = factors.map((f, i) => { const r = primaryRounded[i]; if (Math.abs(r - f) < 1e-9) return 0; return r > f ? 1 : -1; });
+  const candidate = factors.map((f, i) => {
+    const { up, down } = alt[i];
+    if (dirs[i] === 1 && down < f - 1e-9) return down;
+    if (dirs[i] === -1 && up > f + 1e-9) return up;
+    if (isAllowedException(f)) return f;
+    return dirs[i] === 1 ? up : down;
+  });
+  const diffDirs = candidate.map((r, i) => { if (Math.abs(r - factors[i]) < 1e-9) return 0; return r > factors[i] ? 1 : -1; });
+  const sameAsPrimary = candidate.every((v, i) => Math.abs(v - primaryRounded[i]) < 1e-9);
+  if (!sameAsPrimary && diffDirs.some((d) => d > 0) && diffDirs.some((d) => d < 0)) return candidate;
+  if (n === 2) {
+    const vA = [alt[0].down, alt[1].up]; const vB = [alt[0].up, alt[1].down];
+    const pickAlt = vA.every((v, i) => Math.abs(v - primaryRounded[i]) < 1e-9) ? vB : vA;
+    if (!pickAlt.every((v, i) => Math.abs(v - primaryRounded[i]) < 1e-9)) return pickAlt;
+  }
+  return null;
+}
 
-        const candidates = [{
-          label: primaryLabel, rounded: correctRounded.slice(), ok: true, isAltValid: false, otherLabel: altLabel,
-          reason: altLabel
-            ? `Gegensinnig gerundet! Auch möglich wäre: ${altLabel}.`
-            : 'Gegensinnig gerundet – die Rundungsfehler gleichen sich teilweise aus.'
-        }];
-        if (altRounded && altLabel !== primaryLabel) {
-          candidates.push({
-            label: altLabel, rounded: altRounded.slice(), ok: true, isAltValid: true, otherLabel: primaryLabel,
-            reason: `Ebenfalls gültige gegensinnige Rundung! Andere Möglichkeit war: ${primaryLabel}.`
-          });
-        }
-        candidates.push(
-          { label: sameUp, rounded: null, ok: false, isAltValid: false, reason: 'Alle/beide Faktoren wurden aufgerundet – kein Ausgleich.' },
-          { label: sameDown, rounded: null, ok: false, isAltValid: false, reason: 'Alle/beide Faktoren wurden abgerundet – kein Ausgleich.' },
-          { label: shifted, rounded: null, ok: false, isAltValid: false, reason: 'Komma- oder Stellenwertfehler beim Runden.' },
-          { label: doubleFactor, rounded: null, ok: false, isAltValid: false, reason: 'Unpassende Rundung.' }
-        );
+function buildStep1Options(factors, correctRounded, cfg) {
+  const altRounded = buildAlternateOpposingRounding(factors, correctRounded);
+  const primaryLabel = correctRounded.map(fmt).join(' · ');
+  const altLabel = altRounded ? altRounded.map(fmt).join(' · ') : null;
+  const sameUp = factors.map((f) => fmt(roundUp(f, stepForFactor(f)))).join(' · ');
+  const sameDown = factors.map((f) => fmt(roundDown(f, stepForFactor(f)))).join(' · ');
+  const shifted = factors.map((_, i) => fmt(i === 0 ? correctRounded[i] * 10 : correctRounded[i])).join(' · ');
+  const doubleFactor = correctRounded.map((v, i) => fmt(i === factors.length - 1 ? v * 2 : v)).join(' · ');
 
-        const seen = new Set(); const unique = [];
-        for (const c of candidates) { if (!seen.has(c.label)) { seen.add(c.label); unique.push(c); } }
-        let guard = 1;
-        while (unique.length < 5) {
-          const extra = correctRounded.map((v, i) => fmt(i === 0 ? v + stepForFactor(factors[0]) * guard : v)).join(' · ');
-          if (!seen.has(extra)) { seen.add(extra); unique.push({ label: extra, rounded: null, ok: false, isAltValid: false, reason: 'Unpassende Rundung.' }); }
-          guard++;
-        }
-        return shuffle(unique.slice(0, 5));
-      }
+  const candidates = [{
+    label: primaryLabel, rounded: correctRounded.slice(), ok: true, isAltValid: false, otherLabel: altLabel,
+    reason: altLabel
+      ? `Gegensinnig gerundet! Auch möglich wäre: ${altLabel}.`
+      : 'Gegensinnig gerundet – die Rundungsfehler gleichen sich teilweise aus.'
+  }];
+  if (altRounded && altLabel !== primaryLabel) {
+    candidates.push({
+      label: altLabel, rounded: altRounded.slice(), ok: true, isAltValid: true, otherLabel: primaryLabel,
+      reason: `Ebenfalls gültige gegensinnige Rundung! Andere Möglichkeit war: ${primaryLabel}.`
+    });
+  }
+  candidates.push(
+    { label: sameUp, rounded: null, ok: false, isAltValid: false, reason: 'Alle/beide Faktoren wurden aufgerundet – kein Ausgleich.' },
+    { label: sameDown, rounded: null, ok: false, isAltValid: false, reason: 'Alle/beide Faktoren wurden abgerundet – kein Ausgleich.' },
+    { label: shifted, rounded: null, ok: false, isAltValid: false, reason: 'Komma- oder Stellenwertfehler beim Runden.' },
+    { label: doubleFactor, rounded: null, ok: false, isAltValid: false, reason: 'Unpassende Rundung.' }
+  );
 
-      function buildStep2Options(rounded, exactProduct) {
-        const prod = rounded.reduce((a, b) => a * b, 1);
-        const set = new Map();
-        set.set(fmt(prod), { label: fmt(prod), value: prod, ok: true });
-        const raw = [prod * 10, prod / 10, prod * 1.2, Math.max(1, prod * 0.8), exactProduct];
-        for (const d of raw) {
-          if (!Number.isFinite(d) || d <= 0) continue;
-          const lbl = fmt(d);
-          if (!set.has(lbl) && set.size < 4) set.set(lbl, { label: lbl, value: d, ok: false });
-        }
-        let guard = 1;
-        while (set.size < 4) {
-          const d = prod + guard * Math.max(10, Math.round(prod * 0.15));
-          const lbl = fmt(d);
-          if (!set.has(lbl)) set.set(lbl, { label: lbl, value: d, ok: false });
-          guard++;
-        }
-        return shuffle(Array.from(set.values()));
-      }
+  const seen = new Set(); const unique = [];
+  for (const c of candidates) { if (!seen.has(c.label)) { seen.add(c.label); unique.push(c); } }
+  let guard = 1;
+  while (unique.length < 5) {
+    const extra = correctRounded.map((v, i) => fmt(i === 0 ? v + stepForFactor(factors[0]) * guard : v)).join(' · ');
+    if (!seen.has(extra)) { seen.add(extra); unique.push({ label: extra, rounded: null, ok: false, isAltValid: false, reason: 'Unpassende Rundung.' }); }
+    guard++;
+  }
+  return shuffle(unique.slice(0, 5));
+}
 
-      function roundedKey(rounded) {
-        return rounded.map(fmt).slice().sort().join('*');
-      }
+function buildStep2Options(rounded, exactProduct) {
+  const prod = rounded.reduce((a, b) => a * b, 1);
+  const set = new Map();
+  set.set(fmt(prod), { label: fmt(prod), value: prod, ok: true });
+  const raw = [prod * 10, prod / 10, prod * 1.2, Math.max(1, prod * 0.8), exactProduct];
+  for (const d of raw) {
+    if (!Number.isFinite(d) || d <= 0) continue;
+    const lbl = fmt(d);
+    if (!set.has(lbl) && set.size < 4) set.set(lbl, { label: lbl, value: d, ok: false });
+  }
+  let guard = 1;
+  while (set.size < 4) {
+    const d = prod + guard * Math.max(10, Math.round(prod * 0.15));
+    const lbl = fmt(d);
+    if (!set.has(lbl)) set.set(lbl, { label: lbl, value: d, ok: false });
+    guard++;
+  }
+  return shuffle(Array.from(set.values()));
+}
 
-      function taskSignature(factors, rounded) {
-        const rawSig = factors.map(fmt).slice().sort().join('*');
-        const rndSig = roundedKey(rounded);
-        const prod = rounded.reduce((a, b) => a * b, 1);
-        return `${rawSig}|${rndSig}|${fmt(prod)}`;
-      }
+function roundedKey(rounded) {
+  return rounded.map(fmt).slice().sort().join('*');
+}
 
-      function generateTask() {
-        const cfg = LEVELS[Math.min(state.level - 1, LEVELS.length - 1)];
-        const recent = new Set(state.recentSignatures);
-        const recentRounded = new Set(state.recentRoundedSignatures || []);
-        let fallbackCandidate = null;
+function taskSignature(factors, rounded) {
+  const rawSig = factors.map(fmt).slice().sort().join('*');
+  const rndSig = roundedKey(rounded);
+  const prod = rounded.reduce((a, b) => a * b, 1);
+  return `${rawSig}|${rndSig}|${fmt(prod)}`;
+}
 
-        for (let attempt = 0; attempt < 400; attempt++) {
-          const factors = Array.from({ length: state.factorCount }, () => makeFactor(cfg));
-          if (cfg.mixed && !state.decimalGt1 && !state.decimalLt1 && state.factorCount >= 2) {
-            const digitCounts = new Set(factors.map((f) => String(Math.floor(f)).length));
-            if (digitCounts.size < 2) continue;
-          }
-          const res = buildOpposingRounding(factors, cfg);
-          if (!res) continue;
+function generateTask() {
+  const cfg = LEVELS[Math.min(state.level - 1, LEVELS.length - 1)];
+  const recent = new Set(state.recentSignatures);
+  const recentRounded = new Set(state.recentRoundedSignatures || []);
+  let fallbackCandidate = null;
 
-          const exactProduct = factors.reduce((a, b) => a * b, 1);
-          const roundedProduct = res.rounded.reduce((a, b) => a * b, 1);
-          if (!Number.isFinite(roundedProduct) || roundedProduct <= 0) continue;
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const factors = Array.from({ length: state.factorCount }, () => makeFactor(cfg));
+    if (cfg.mixed && !state.decimalGt1 && !state.decimalLt1 && state.factorCount >= 2) {
+      const digitCounts = new Set(factors.map((f) => String(Math.floor(f)).length));
+      if (digitCounts.size < 2) continue;
+    }
+    const res = buildOpposingRounding(factors, cfg);
+    if (!res) continue;
 
-          const sig = taskSignature(factors, res.rounded);
-          const rKey = roundedKey(res.rounded);
+    const exactProduct = factors.reduce((a, b) => a * b, 1);
+    const roundedProduct = res.rounded.reduce((a, b) => a * b, 1);
+    if (!Number.isFinite(roundedProduct) || roundedProduct <= 0) continue;
 
-          const candidate = {
-            signature: sig, factors, rounded: res.rounded, notes: res.notes,
-            exactProduct, roundedProduct,
-            step1Options: buildStep1Options(factors, res.rounded, cfg),
-            step2Options: buildStep2Options(res.rounded, exactProduct)
-          };
-          if (!fallbackCandidate) fallbackCandidate = candidate;
+    const sig = taskSignature(factors, res.rounded);
+    const rKey = roundedKey(res.rounded);
 
-          if (!recent.has(sig) && !recentRounded.has(rKey)) return candidate;
-        }
+    const candidate = {
+      signature: sig, factors, rounded: res.rounded, notes: res.notes,
+      exactProduct, roundedProduct,
+      step1Options: buildStep1Options(factors, res.rounded, cfg),
+      step2Options: buildStep2Options(res.rounded, exactProduct)
+    };
+    if (!fallbackCandidate) fallbackCandidate = candidate;
 
-        if (fallbackCandidate) return fallbackCandidate;
+    if (!recent.has(sig) && !recentRounded.has(rKey)) return candidate;
+  }
 
-        const factors = [48, 21]; const rounded = [50, 20];
-        return {
-          signature: taskSignature(factors, rounded), factors, rounded, notes: [],
-          exactProduct: 1008, roundedProduct: 1000,
-          step1Options: buildStep1Options(factors, rounded, LEVELS[1]),
-          step2Options: buildStep2Options(rounded, 1008)
-        };
-      }
-      function startNewTask() {
+  if (fallbackCandidate) return fallbackCandidate;
+
+  const factors = [48, 21]; const rounded = [50, 20];
+  return {
+    signature: taskSignature(factors, rounded), factors, rounded, notes: [],
+    exactProduct: 1008, roundedProduct: 1000,
+    step1Options: buildStep1Options(factors, rounded, LEVELS[1]),
+    step2Options: buildStep2Options(rounded, 1008)
+  };
+}
+
+function startNewTask() {
   state.taskId += 1;
   state.task = generateTask();
   if (state.task && state.task.signature) {
@@ -723,7 +741,7 @@ function finishTask(ok, summary) {
   }
   renderEstimateStep(ok, summary);
 }
-      function bonusPointsForRel(r) {
+          function bonusPointsForRel(r) {
         if (r < 0.05) return 5;
         if (r < 0.10) return 3;
         if (r < 0.15) return 2;
