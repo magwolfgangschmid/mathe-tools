@@ -639,9 +639,14 @@ function render() {
     $('nextBtn').hidden = true;
   }
 
-  if (showStep1) {
+ if (showStep1) {
+  const activeRounded = t.rounded.filter((r, i) => Math.abs(r - t.factors[i]) > 1e-9).length;
+  if (activeRounded >= 2) {
     $('step1Prompt').textContent = 'Wähle eine gegensinnige Rundung (beide Möglichkeiten sind gültig).';
-    const box = $('step1Options');
+  } else {
+    $('step1Prompt').textContent = 'Runde den rundbaren Faktor nach kaufmännischer Regel.';
+  }
+  const box = $('step1Options');
     box.innerHTML = '';
     t.step1Options.forEach((opt, i) => {
       const btn = document.createElement('button');
