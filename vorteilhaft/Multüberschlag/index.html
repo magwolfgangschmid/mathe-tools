@@ -21,6 +21,9 @@
     .score-line{display:flex;justify-content:space-between;gap:.5rem;font-size:.9rem;padding:.25rem .5rem;border-radius:6px;background:var(--soft,#e3ecea)}
     .score-line strong{font-variant-numeric:tabular-nums}
     .score-total{font-weight:800;font-size:1rem;margin-top:.25rem}
+  app-mode-toolbar { max-width: 42rem; margin: 0 auto; padding: .75rem .75rem 0;}
+@media (min-width: 640px) { app-mode-toolbar { padding: 1.5rem 1.5rem 0; }}
+app-mode-toolbar .toolbar-controls .row > .chip--grow { flex: 1 1 0;min-width: 0;}
   </style>
 </head>
 <body>
